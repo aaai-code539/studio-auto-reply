@@ -53,10 +53,15 @@ jobs:
           printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$ANDROID_KEYSTORE_PATH"
           test -s "$ANDROID_KEYSTORE_PATH"
 
-      - name: Build signed release APKs
+      - name: Build signed release APK
         if: steps.signing.outputs.ready == 'true'
+        shell: bash
         run: |
-          gradle :app:assembleStableRelease :app:assembleExperimentalRelease
+          if [[ "$GITHUB_REF_NAME" == *experimental* ]]; then
+            gradle :app:assembleExperimentalRelease
+          else
+            gradle :app:assembleStableRelease
+          fi
 
       - name: Create GitHub Release
         if: steps.signing.outputs.ready == 'true'
@@ -67,11 +72,12 @@ jobs:
           TAG="$GITHUB_REF_NAME"
           NOTES="Studio 자동 응답 $TAG
 
-          Stable과 Experimental APK입니다. 설치 후 알림 접근 권한을 허용하고, API 공급자와 키를 설정한 다음 자동 답장을 직접 활성화하세요.
+          해당 버전의 APK입니다. 설치 후 알림 접근 권한을 허용하고, API 공급자와 키를 설정한 다음 자동 답장을 직접 활성화하세요.
 
           카카오톡 알림 중 RemoteInput 답장 액션이 제공되는 알림만 처리할 수 있습니다. 실제 기기에서 먼저 테스트하세요."
+
           if [[ "$TAG" == *experimental* ]]; then
-            gh release create "$TAG" app/build/outputs/apk/stable/release/app-stable-release.apk app/build/outputs/apk/experimental/release/app-experimental-release.apk --title "Studio $TAG" --notes "$NOTES" --prerelease
+            gh release create "$TAG" app/build/outputs/apk/experimental/release/app-experimental-release.apk --title "Studio $TAG" --notes "$NOTES" --prerelease
           else
-            gh release create "$TAG" app/build/outputs/apk/stable/release/app-stable-release.apk app/build/outputs/apk/experimental/release/app-experimental-release.apk --title "Studio $TAG" --notes "$NOTES"
+            gh release create "$TAG" app/build/outputs/apk/stable/release/app-stable-release.apk --title "Studio $TAG" --notes "$NOTES"
           fi
