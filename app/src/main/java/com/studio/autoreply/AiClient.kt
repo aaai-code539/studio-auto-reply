@@ -1,6 +1,8 @@
 package com.studio.autoreply
 
 import android.content.Context
+import android.os.SystemClock
+import android.util.Log
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.InputStream
@@ -8,7 +10,7 @@ import java.net.HttpURLConnection
 import java.net.URL
 
 object AiClient {
-    fun generateReply(context: Context, incoming: String): String {
+    fun generateReply(context: Context, incoming: String, eventId: String): String {
         val provider = StudioPrefs.get(context, "provider", "Groq")
         val endpointDefault = if (provider == "NVIDIA") {
             "https://integrate.api.nvidia.com/v1/chat/completions"
@@ -64,11 +66,14 @@ object AiClient {
             setRequestProperty("Accept", "application/json")
         }
 
+        val requestStartedAt = SystemClock.elapsedRealtime()
         connection.outputStream.use {
             it.write(body.toString().toByteArray(Charsets.UTF_8))
         }
+        val uploadFinishedAt = SystemClock.elapsedRealtime()
 
         val status = connection.responseCode
+        val responseHeadersAt = SystemClock.elapsedRealtime()
         if (status !in 200..299) {
             // 오류 응답도 가능한 범위에서 끝까지 읽어 연결 풀 재사용을 돕습니다.
             connection.errorStream?.use { readLimited(it, MAX_ERROR_CHARS) }
@@ -78,14 +83,24 @@ object AiClient {
         // 응답 스트림을 EOF까지 읽고 닫습니다. disconnect()는 정상 응답 후
         // keep-alive 소켓까지 닫을 수 있어 호출하지 않습니다.
         val response = connection.inputStream.use { readLimited(it, MAX_RESPONSE_CHARS) }
+        val bodyFinishedAt = SystemClock.elapsedRealtime()
         val content = JSONObject(response)
             .getJSONArray("choices")
             .getJSONObject(0)
             .getJSONObject("message")
             .optString("content")
             .trim()
+        val parsedAt = SystemClock.elapsedRealtime()
 
         require(content.isNotBlank()) { "AI 응답이 비어 있습니다." }
+        Log.i(
+            PERF_TAG,
+            "event=$eventId upload_ms=${uploadFinishedAt - requestStartedAt} " +
+                "response_wait_ms=${responseHeadersAt - uploadFinishedAt} " +
+                "body_read_ms=${bodyFinishedAt - responseHeadersAt} " +
+                "parse_ms=${parsedAt - bodyFinishedAt} " +
+                "http_total_ms=${parsedAt - requestStartedAt}"
+        )
         return content.take(MAX_REPLY_CHARS)
     }
 
@@ -104,6 +119,7 @@ object AiClient {
         return output.toString()
     }
 
+    private const val PERF_TAG = "STUDIO_PERF"
     private const val CONNECT_TIMEOUT_MS = 12_000
     private const val READ_TIMEOUT_MS = 25_000
     private const val MAX_RESPONSE_CHARS = 65_536
