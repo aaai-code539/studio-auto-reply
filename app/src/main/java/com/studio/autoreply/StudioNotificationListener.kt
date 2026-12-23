@@ -161,7 +161,7 @@ class StudioNotificationListener : NotificationListenerService() {
             }
 
             val aiStartedAt = SystemClock.elapsedRealtime()
-            val reply = AiClient.generateReply(this, task.incoming).trim()
+            val reply = AiClient.generateReply(this, task.incoming, task.eventId).trim()
             val aiDuration = SystemClock.elapsedRealtime() - aiStartedAt
             if (reply.isBlank() || !StudioPrefs.autoReply(this)) {
                 Log.i(TAG, "event=${task.eventId} skipped=empty_or_disabled ai_ms=$aiDuration")
