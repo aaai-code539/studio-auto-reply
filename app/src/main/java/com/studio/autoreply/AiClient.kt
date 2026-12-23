@@ -64,30 +64,29 @@ object AiClient {
             setRequestProperty("Accept", "application/json")
         }
 
-        try {
-            connection.outputStream.use {
-                it.write(body.toString().toByteArray(Charsets.UTF_8))
-            }
-
-            val status = connection.responseCode
-            if (status !in 200..299) {
-                // 오류 본문에는 요청 정보가 포함될 수 있으므로 앱 내부 오류에 그대로 넣지 않습니다.
-                throw IllegalStateException("AI API HTTP $status")
-            }
-
-            val response = connection.inputStream.use { readLimited(it, MAX_RESPONSE_CHARS) }
-            val content = JSONObject(response)
-                .getJSONArray("choices")
-                .getJSONObject(0)
-                .getJSONObject("message")
-                .optString("content")
-                .trim()
-
-            require(content.isNotBlank()) { "AI 응답이 비어 있습니다." }
-            return content.take(MAX_REPLY_CHARS)
-        } finally {
-            connection.disconnect()
+        connection.outputStream.use {
+            it.write(body.toString().toByteArray(Charsets.UTF_8))
         }
+
+        val status = connection.responseCode
+        if (status !in 200..299) {
+            // 오류 응답도 가능한 범위에서 끝까지 읽어 연결 풀 재사용을 돕습니다.
+            connection.errorStream?.use { readLimited(it, MAX_ERROR_CHARS) }
+            throw IllegalStateException("AI API HTTP $status")
+        }
+
+        // 응답 스트림을 EOF까지 읽고 닫습니다. disconnect()는 정상 응답 후
+        // keep-alive 소켓까지 닫을 수 있어 호출하지 않습니다.
+        val response = connection.inputStream.use { readLimited(it, MAX_RESPONSE_CHARS) }
+        val content = JSONObject(response)
+            .getJSONArray("choices")
+            .getJSONObject(0)
+            .getJSONObject("message")
+            .optString("content")
+            .trim()
+
+        require(content.isNotBlank()) { "AI 응답이 비어 있습니다." }
+        return content.take(MAX_REPLY_CHARS)
     }
 
     private fun readLimited(input: InputStream, maxChars: Int): String {
@@ -108,5 +107,6 @@ object AiClient {
     private const val CONNECT_TIMEOUT_MS = 12_000
     private const val READ_TIMEOUT_MS = 25_000
     private const val MAX_RESPONSE_CHARS = 65_536
+    private const val MAX_ERROR_CHARS = 8_192
     private const val MAX_REPLY_CHARS = 1_200
 }
