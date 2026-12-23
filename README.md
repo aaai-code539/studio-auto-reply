@@ -11,18 +11,29 @@ Android 기반 AI 자동 응답 앱입니다. 카카오톡 알림의 답장 액�
 - API 키를 Android Keystore 기반 AES-GCM 암호화로 로컬 저장
 - 자동 답장 ON/OFF 및 시스템 알림 접근 설정 바로가기
 - Stable / Experimental 빌드 변형
-- GitHub Actions에서 두 APK 빌드
+- GitHub Actions에서 디버그 APK 빌드
 
 > 주의: 카카오톡의 모든 알림이 답장 액션을 제공하는 것은 아닙니다. 답장 버튼이 없는 알림, 앱이 알림 내용을 숨긴 경우, 그룹/특수 알림 등은 처리할 수 없습니다. Android 설정에서 사용자가 직접 알림 접근 권한을 허용해야 합니다. 이 앱은 카카오톡 내부 데이터베이스나 비공개 API를 사용하지 않습니다.
+
+## 배포 채널
+
+| 채널 | 버전 | 용도 |
+|---|---:|---|
+| Stable | v1.0 | 기본 기능 중심의 안정판 |
+| Experimental | v1.1-experimental | 최신 기능 및 실험 기능 검증 |
+
+Experimental은 별도 applicationId(`com.studio.autoreply.experimental`)를 사용하므로 Stable과 함께 설치할 수 있습니다.
 
 ## 빌드
 
 Android Studio에서 저장소를 열고 Gradle 동기화 후 빌드합니다.
 
-- Stable: :app:assembleStableDebug
-- Experimental: :app:assembleExperimentalDebug
+- Stable 디버그: `:app:assembleStableDebug`
+- Experimental 디버그: `:app:assembleExperimentalDebug`
+- Stable 릴리스: `:app:assembleStableRelease`
+- Experimental 릴리스: `:app:assembleExperimentalRelease`
 
-Experimental은 별도 applicationId(com.studio.autoreply.experimental)를 사용하므로 Stable과 함께 설치할 수 있습니다.
+GitHub Actions의 기본 빌드는 디버그 APK를 생성합니다. 정식 릴리스 APK는 별도의 Android 서명 키와 GitHub Actions Secrets가 설정된 경우에만 릴리스 워크플로로 생성됩니다. 자세한 절차는 [RELEASE.md](RELEASE.md)를 참고하세요.
 
 ## API 설정
 
@@ -43,7 +54,12 @@ API 키는 GitHub에 저장하지 않습니다. 기기 내부 Android Keystore �
 - 알림 내용은 답변 생성을 위해 선택한 AI 공급자에게 전송됩니다.
 - 민감한 대화가 있는 방에서는 자동 답장을 끄십시오.
 - API 키를 GitHub 이슈, 소스 코드, 스크린샷에 올리지 마십시오.
-- 앱은 알림 수신 시 중복 답장 방지 및 간단한 재전송 제한을 적용합니다.
+- 알림 중복 처리를 위한 중복 방지 로직이 적용됩니다. 현재 구현은 API 실패 시 자동 재시도를 보장하지 않습니다.
+- 자동 답장은 기본적으로 꺼져 있으며, 사용자가 권한을 허용하고 직접 켜야 합니다.
+
+## 테스트 상태
+
+GitHub Actions에서 두 채널의 디버그 APK 빌드가 성공한 상태입니다. 실제 Android 기기에서 카카오톡 알림 수신, RemoteInput 답장 전송, 중복 방지 동작까지 검증된 것은 아니므로 정식 안정판 배포 전 기기 테스트가 필요합니다.
 
 ## 기술
 
