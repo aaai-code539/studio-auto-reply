@@ -3,11 +3,13 @@ package com.studio.autoreply
 import android.app.Notification
 import android.app.RemoteInput
 import android.content.Intent
+import android.os.Build
 import android.os.Bundle
 import android.os.SystemClock
 import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
 import android.util.Log
+import java.util.ArrayDeque
 import java.util.LinkedHashMap
 import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.ThreadPoolExecutor
@@ -15,13 +17,19 @@ import java.util.concurrent.TimeUnit
 
 class StudioNotificationListener : NotificationListenerService() {
     private val executor = ThreadPoolExecutor(
-        1,
-        1,
+        MAX_WORKERS,
+        MAX_WORKERS,
         0L,
         TimeUnit.MILLISECONDS,
-        LinkedBlockingQueue<Runnable>(30),
+        LinkedBlockingQueue<Runnable>(MAX_CONVERSATIONS),
         ThreadPoolExecutor.AbortPolicy()
     )
+
+    private val schedulerLock = Any()
+    private val conversationQueues = HashMap<String, ArrayDeque<PendingReply>>()
+    private val activeConversations = HashSet<String>()
+    private var pendingCount = 0
+
     private val recent = LinkedHashMap<String, Long>()
 
     override fun onNotificationPosted(sbn: StatusBarNotification) {
@@ -69,60 +77,135 @@ class StudioNotificationListener : NotificationListenerService() {
             }
         }
 
+        val conversationKey = resolveConversationKey(sbn, extras, title)
         val incoming = "상대 이름: $title\n메시지: $message"
         val queuedAt = SystemClock.elapsedRealtime()
-        try {
-            executor.execute {
-                val workerStartedAt = SystemClock.elapsedRealtime()
-                var stage = "ai"
-                Log.i(
-                    TAG,
-                    "event=$eventId started queue_wait_ms=${workerStartedAt - queuedAt} " +
-                        "queue_remaining=${executor.queue.size}"
-                )
+        val task = PendingReply(
+            eventId = eventId,
+            incoming = incoming,
+            action = action,
+            remoteInput = remoteInput,
+            receivedAt = receivedAt,
+            queuedAt = queuedAt
+        )
+
+        val accepted = enqueue(conversationKey, task)
+        if (!accepted) {
+            Log.w(TAG, "event=$eventId dropped=queue_full pending=$pendingCount")
+            return
+        }
+
+        Log.d(
+            TAG,
+            "event=$eventId queued receive_to_queue_ms=${queuedAt - receivedAt} " +
+                "pending=$pendingCount active_conversations=${activeConversations.size} " +
+                "workers=${executor.activeCount}"
+        )
+    }
+
+    private fun enqueue(conversationKey: String, task: PendingReply): Boolean {
+        synchronized(schedulerLock) {
+            val queue = conversationQueues.getOrPut(conversationKey) { ArrayDeque() }
+            if (queue.size >= MAX_PENDING_PER_CONVERSATION || pendingCount >= MAX_PENDING_TOTAL) {
+                if (queue.isEmpty()) conversationQueues.remove(conversationKey)
+                return false
+            }
+
+            queue.addLast(task)
+            pendingCount++
+
+            if (activeConversations.add(conversationKey)) {
                 try {
-                    if (!StudioPrefs.autoReply(this)) {
-                        Log.i(TAG, "event=$eventId skipped=auto_reply_disabled")
-                        return@execute
-                    }
-
-                    val aiStartedAt = SystemClock.elapsedRealtime()
-                    val reply = AiClient.generateReply(this, incoming).trim()
-                    val aiDuration = SystemClock.elapsedRealtime() - aiStartedAt
-                    if (reply.isBlank() || !StudioPrefs.autoReply(this)) {
-                        Log.i(TAG, "event=$eventId skipped=empty_or_disabled ai_ms=$aiDuration")
-                        return@execute
-                    }
-
-                    stage = "send_submit"
-                    val sendStartedAt = SystemClock.elapsedRealtime()
-                    sendReply(action, remoteInput, reply.take(MAX_REPLY_LENGTH))
-                    val sendSubmitDuration = SystemClock.elapsedRealtime() - sendStartedAt
-                    val totalDuration = SystemClock.elapsedRealtime() - receivedAt
-
-                    Log.i(
-                        TAG,
-                        "event=$eventId complete queue_wait_ms=${workerStartedAt - queuedAt} " +
-                            "ai_ms=$aiDuration send_submit_ms=$sendSubmitDuration " +
-                            "total_ms=$totalDuration"
-                    )
-                } catch (error: Exception) {
-                    val elapsed = SystemClock.elapsedRealtime() - workerStartedAt
-                    Log.w(
-                        TAG,
-                        "event=$eventId failed stage=$stage elapsed_ms=$elapsed " +
-                            "error=${error.javaClass.simpleName}"
-                    )
+                    executor.execute { drainConversation(conversationKey) }
+                } catch (_: java.util.concurrent.RejectedExecutionException) {
+                    activeConversations.remove(conversationKey)
+                    val rejected = conversationQueues.remove(conversationKey)
+                    if (rejected != null) pendingCount -= rejected.size
+                    return false
                 }
             }
-            Log.d(
-                TAG,
-                "event=$eventId queued receive_to_queue_ms=${queuedAt - receivedAt} " +
-                    "queue_depth=${executor.queue.size} active=${executor.activeCount}"
-            )
-        } catch (_: java.util.concurrent.RejectedExecutionException) {
-            Log.w(TAG, "event=$eventId dropped=queue_full queue_depth=${executor.queue.size}")
+            return true
         }
+    }
+
+    private fun drainConversation(conversationKey: String) {
+        while (true) {
+            val task = synchronized(schedulerLock) {
+                val queue = conversationQueues[conversationKey]
+                if (queue == null || queue.isEmpty()) {
+                    conversationQueues.remove(conversationKey)
+                    activeConversations.remove(conversationKey)
+                    null
+                } else {
+                    pendingCount--
+                    queue.removeFirst()
+                }
+            } ?: return
+
+            processReply(task)
+        }
+    }
+
+    private fun processReply(task: PendingReply) {
+        val workerStartedAt = SystemClock.elapsedRealtime()
+        var stage = "ai"
+        Log.i(
+            TAG,
+            "event=${task.eventId} started queue_wait_ms=${workerStartedAt - task.queuedAt} " +
+                "queue_remaining=$pendingCount workers=${executor.activeCount}"
+        )
+        try {
+            if (!StudioPrefs.autoReply(this)) {
+                Log.i(TAG, "event=${task.eventId} skipped=auto_reply_disabled")
+                return
+            }
+
+            val aiStartedAt = SystemClock.elapsedRealtime()
+            val reply = AiClient.generateReply(this, task.incoming).trim()
+            val aiDuration = SystemClock.elapsedRealtime() - aiStartedAt
+            if (reply.isBlank() || !StudioPrefs.autoReply(this)) {
+                Log.i(TAG, "event=${task.eventId} skipped=empty_or_disabled ai_ms=$aiDuration")
+                return
+            }
+
+            stage = "send_submit"
+            val sendStartedAt = SystemClock.elapsedRealtime()
+            sendReply(task.action, task.remoteInput, reply.take(MAX_REPLY_LENGTH))
+            val sendSubmitDuration = SystemClock.elapsedRealtime() - sendStartedAt
+            val totalDuration = SystemClock.elapsedRealtime() - task.receivedAt
+
+            Log.i(
+                TAG,
+                "event=${task.eventId} complete " +
+                    "queue_wait_ms=${workerStartedAt - task.queuedAt} " +
+                    "ai_ms=$aiDuration send_submit_ms=$sendSubmitDuration " +
+                    "total_ms=$totalDuration"
+            )
+        } catch (error: Exception) {
+            val elapsed = SystemClock.elapsedRealtime() - workerStartedAt
+            Log.w(
+                TAG,
+                "event=${task.eventId} failed stage=$stage elapsed_ms=$elapsed " +
+                    "error=${error.javaClass.simpleName}"
+            )
+        }
+    }
+
+    private fun resolveConversationKey(
+        sbn: StatusBarNotification,
+        extras: Bundle,
+        title: String
+    ): String {
+        val shortcutId = if (Build.VERSION.SDK_INT >= 29) sbn.notification.shortcutId else null
+        val conversationTitle = extras.getCharSequence(Notification.EXTRA_CONVERSATION_TITLE)
+            ?.toString()?.trim().orEmpty()
+
+        val stableIdentity = when {
+            !shortcutId.isNullOrBlank() -> "shortcut:$shortcutId"
+            conversationTitle.isNotBlank() -> "conversation:$conversationTitle"
+            else -> "title:$title"
+        }
+        return "${sbn.packageName}|$stableIdentity"
     }
 
     private fun findReplyAction(notification: Notification): Notification.Action? {
@@ -132,7 +215,7 @@ class StudioNotificationListener : NotificationListenerService() {
                 action.remoteInputs?.any { it.allowFreeFormInput } == true
             }
             .sortedByDescending { action ->
-                if (android.os.Build.VERSION.SDK_INT >= 28 &&
+                if (Build.VERSION.SDK_INT >= 28 &&
                     action.semanticAction == Notification.Action.SEMANTIC_ACTION_REPLY
                 ) 2 else if (action.title?.toString()?.contains("답장", ignoreCase = true) == true) 1 else 0
             }
@@ -176,9 +259,23 @@ class StudioNotificationListener : NotificationListenerService() {
 
     override fun onDestroy() {
         executor.shutdownNow()
+        synchronized(schedulerLock) {
+            conversationQueues.clear()
+            activeConversations.clear()
+            pendingCount = 0
+        }
         synchronized(recent) { recent.clear() }
         super.onDestroy()
     }
+
+    private data class PendingReply(
+        val eventId: String,
+        val incoming: String,
+        val action: Notification.Action,
+        val remoteInput: RemoteInput,
+        val receivedAt: Long,
+        val queuedAt: Long
+    )
 
     companion object {
         private const val TAG = "STUDIO_PERF"
@@ -188,5 +285,9 @@ class StudioNotificationListener : NotificationListenerService() {
         private const val DEDUPE_WINDOW_MS = 45_000L
         private const val RECENT_TTL_MS = 10 * 60_000L
         private const val MAX_RECENT_ITEMS = 500
+        private const val MAX_WORKERS = 3
+        private const val MAX_CONVERSATIONS = 60
+        private const val MAX_PENDING_TOTAL = 60
+        private const val MAX_PENDING_PER_CONVERSATION = 10
     }
 }
