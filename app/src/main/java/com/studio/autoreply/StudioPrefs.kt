@@ -1,0 +1,23 @@
+package com.studio.autoreply
+
+import android.content.Context
+
+object StudioPrefs {
+    private const val PREFS = "studio_settings"
+    private fun prefs(context: Context) =
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+
+    fun get(context: Context, key: String, fallback: String): String =
+        prefs(context).getString(key, fallback) ?: fallback
+
+    fun set(context: Context, key: String, value: String) {
+        prefs(context).edit().putString(key, value).apply()
+    }
+
+    fun autoReply(context: Context): Boolean =
+        prefs(context).getBoolean("auto_reply", false)
+
+    fun setAutoReply(context: Context, enabled: Boolean) {
+        prefs(context).edit().putBoolean("auto_reply", enabled).apply()
+    }
+}
