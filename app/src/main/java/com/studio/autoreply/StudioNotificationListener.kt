@@ -4,8 +4,10 @@ import android.app.Notification
 import android.app.RemoteInput
 import android.content.Intent
 import android.os.Bundle
+import android.os.SystemClock
 import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
+import android.util.Log
 import java.util.LinkedHashMap
 import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.ThreadPoolExecutor
@@ -23,6 +25,7 @@ class StudioNotificationListener : NotificationListenerService() {
     private val recent = LinkedHashMap<String, Long>()
 
     override fun onNotificationPosted(sbn: StatusBarNotification) {
+        val receivedAt = SystemClock.elapsedRealtime()
         if (sbn.packageName != KAKAO_PACKAGE) return
         if (!StudioPrefs.autoReply(this)) return
 
@@ -41,10 +44,14 @@ class StudioNotificationListener : NotificationListenerService() {
             ?: return
 
         val identity = sbn.key + "|" + message.hashCode()
+        val eventId = Integer.toHexString(identity.hashCode())
         val now = System.currentTimeMillis()
         synchronized(recent) {
             val previous = recent[identity]
-            if (previous != null && now - previous < DEDUPE_WINDOW_MS) return
+            if (previous != null && now - previous < DEDUPE_WINDOW_MS) {
+                Log.d(TAG, "event=$eventId dropped=duplicate")
+                return
+            }
             recent[identity] = now
 
             val iterator = recent.entries.iterator()
@@ -63,19 +70,58 @@ class StudioNotificationListener : NotificationListenerService() {
         }
 
         val incoming = "상대 이름: $title\n메시지: $message"
+        val queuedAt = SystemClock.elapsedRealtime()
         try {
             executor.execute {
+                val workerStartedAt = SystemClock.elapsedRealtime()
+                var stage = "ai"
+                Log.i(
+                    TAG,
+                    "event=$eventId started queue_wait_ms=${workerStartedAt - queuedAt} " +
+                        "queue_remaining=${executor.queue.size}"
+                )
                 try {
-                    if (!StudioPrefs.autoReply(this)) return@execute
+                    if (!StudioPrefs.autoReply(this)) {
+                        Log.i(TAG, "event=$eventId skipped=auto_reply_disabled")
+                        return@execute
+                    }
+
+                    val aiStartedAt = SystemClock.elapsedRealtime()
                     val reply = AiClient.generateReply(this, incoming).trim()
-                    if (reply.isBlank() || !StudioPrefs.autoReply(this)) return@execute
+                    val aiDuration = SystemClock.elapsedRealtime() - aiStartedAt
+                    if (reply.isBlank() || !StudioPrefs.autoReply(this)) {
+                        Log.i(TAG, "event=$eventId skipped=empty_or_disabled ai_ms=$aiDuration")
+                        return@execute
+                    }
+
+                    stage = "send_submit"
+                    val sendStartedAt = SystemClock.elapsedRealtime()
                     sendReply(action, remoteInput, reply.take(MAX_REPLY_LENGTH))
-                } catch (_: Exception) {
-                    // 실패한 알림은 자동 재시도하지 않아 중복 발송을 방지합니다.
+                    val sendSubmitDuration = SystemClock.elapsedRealtime() - sendStartedAt
+                    val totalDuration = SystemClock.elapsedRealtime() - receivedAt
+
+                    Log.i(
+                        TAG,
+                        "event=$eventId complete queue_wait_ms=${workerStartedAt - queuedAt} " +
+                            "ai_ms=$aiDuration send_submit_ms=$sendSubmitDuration " +
+                            "total_ms=$totalDuration"
+                    )
+                } catch (error: Exception) {
+                    val elapsed = SystemClock.elapsedRealtime() - workerStartedAt
+                    Log.w(
+                        TAG,
+                        "event=$eventId failed stage=$stage elapsed_ms=$elapsed " +
+                            "error=${error.javaClass.simpleName}"
+                    )
                 }
             }
+            Log.d(
+                TAG,
+                "event=$eventId queued receive_to_queue_ms=${queuedAt - receivedAt} " +
+                    "queue_depth=${executor.queue.size} active=${executor.activeCount}"
+            )
         } catch (_: java.util.concurrent.RejectedExecutionException) {
-            // 대기열이 가득 찬 경우 새 작업을 버려 메모리 증가를 막습니다.
+            Log.w(TAG, "event=$eventId dropped=queue_full queue_depth=${executor.queue.size}")
         }
     }
 
@@ -135,6 +181,7 @@ class StudioNotificationListener : NotificationListenerService() {
     }
 
     companion object {
+        private const val TAG = "STUDIO_PERF"
         private const val KAKAO_PACKAGE = "com.kakao.talk"
         private const val MAX_INCOMING_LENGTH = 2500
         private const val MAX_REPLY_LENGTH = 1200
