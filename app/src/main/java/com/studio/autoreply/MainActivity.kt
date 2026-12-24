@@ -65,6 +65,12 @@ class MainActivity : Activity() {
             setPadding(0, 20, 0, 16)
         }
         content.addView(status)
+        content.addView(button("스크립트 IDE 열기") {
+            startActivity(Intent(this, ScriptStudioActivity::class.java))
+        })
+        content.addView(button("스크립트 IDE 열기") {
+            startActivity(Intent(this, ScriptStudioActivity::class.java))
+        })
 
         content.addView(button("알림 접근 설정 열기") {
             startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
