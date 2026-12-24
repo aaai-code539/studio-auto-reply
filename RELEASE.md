@@ -1,70 +1,78 @@
-# 정식 APK 릴리스 준비
+# STUDIO 정식 APK 서명 및 업데이트
 
-## 현재 상태
+## 목표
 
-- GitHub Actions 기본 빌드: Stable / Experimental 디버그 APK
-- 서명된 릴리스 APK: 서명 키와 GitHub Actions Secrets 설정 후 생성
-- 실제 카카오톡 답장 동작: Android 기기에서 별도 검증 필요
-- 릴리스 태그를 푸시해도 서명 Secrets가 없으면 이 워크플로는 릴리스를 생성하지 않고 경고와 함께 종료됩니다.
+Stable APK는 매 빌드마다 같은 개인 릴리스 키로 서명합니다. 같은 패키지명과 같은 서명 인증서를 유지하면 기존 설치본을 삭제하지 않고 업데이트할 수 있습니다.
 
-## 1. 서명 키 생성
+Google Play 프로텍트의 앱 검사 자체를 끄거나 우회하지는 않습니다. 서명키를 고정해 업데이트 때마다 새 앱처럼 취급되는 문제를 줄이는 것이 목적입니다.
 
-개발자가 직접 보관할 Android 릴리스 키 저장소(JKS)를 생성합니다. 키 저장소와 비밀번호는 GitHub 저장소에 커밋하거나 공개하면 안 됩니다.
+## 1. Android/Termux에서 서명 키 만들기
 
-로컬에 Android JDK의 `keytool`이 있다면 다음 명령을 사용합니다.
+PC 없이 Android의 Termux에서 생성할 수 있습니다.
 
 ```bash
+pkg update
+pkg install openjdk-21 coreutils
+mkdir -p ~/studio-signing
+cd ~/studio-signing
 keytool -genkeypair -v \
   -keystore studio-release.jks \
   -alias studio-release \
   -keyalg RSA -keysize 2048 -validity 10000
 ```
 
-키 저장소 파일과 비밀번호는 안전한 별도 장소에 백업합니다. 키를 잃어버리면 같은 서명 인증서로 업데이트를 배포하기 어려울 수 있습니다.
+keytool이 요청하는 키 저장소 비밀번호와 인증서 정보를 입력합니다. 비밀번호는 안전한 곳에 별도로 보관합니다.
 
-## 2. GitHub Actions Secrets 등록
-
-저장소의 Settings → Secrets and variables → Actions → New repository secret에서 아래 4개를 등록합니다.
-
-| Secret 이름 | 값 |
-|---|---|
-| `ANDROID_KEYSTORE_BASE64` | JKS 파일 전체를 Base64로 인코딩한 값 |
-| `ANDROID_KEY_ALIAS` | 위에서 지정한 alias |
-| `ANDROID_KEYSTORE_PASSWORD` | 키 저장소 비밀번호 |
-| `ANDROID_KEY_PASSWORD` | 키 비밀번호 |
-
-Base64 인코딩 예시:
+Base64 문자열을 생성합니다.
 
 ```bash
 base64 -w 0 studio-release.jks
 ```
 
-Windows PowerShell에서는:
+출력된 문자열은 비밀정보입니다. 채팅, 이슈, 커밋, 공개 저장소에 붙여 넣지 마세요. Termux의 키 파일도 안전한 별도 위치에 백업하세요. 키를 잃으면 같은 인증서로 업데이트할 수 없습니다.
 
-```powershell
-[Convert]::ToBase64String([IO.File]::ReadAllBytes("studio-release.jks"))
-```
+## 2. GitHub Secrets 등록
 
-Base64는 암호화가 아닙니다. 결과 문자열도 비밀번호와 동일하게 비밀로 취급해야 합니다.
+저장소의 Settings → Secrets and variables → Actions → New repository secret에서 아래 4개를 등록합니다.
 
-## 3. 릴리스 생성
+| Secret 이름 | 값 |
+|---|---|
+| `ANDROID_KEYSTORE_BASE64` | 위에서 생성한 Base64 문자열 전체 |
+| `ANDROID_KEY_ALIAS` | `studio-release` |
+| `ANDROID_KEYSTORE_PASSWORD` | keytool에서 지정한 키 저장소 비밀번호 |
+| `ANDROID_KEY_PASSWORD` | keytool에서 지정한 키 비밀번호 |
 
-4개 Secrets가 모두 설정된 뒤 버전 태그를 푸시합니다.
+키 저장소 비밀번호와 키 비밀번호를 동일하게 설정했다면 같은 값을 각각 등록합니다.
 
-- 안정판: `v1.0.0`
-- 실험판: `v1.1.0-experimental`
+## 3. 서명 APK 빌드
 
-태그가 푸시되면 서명 APK 두 개를 빌드해 GitHub Release에 첨부합니다. `experimental`이 포함된 태그는 사전 릴리스로 표시됩니다.
+GitHub Actions의 Android APK Build를 실행합니다.
 
-## 4. 배포 전 기기 테스트
+- 서명 Secrets가 없으면 Stable/Experimental 디버그 APK만 생성합니다.
+- 네 개의 Secrets가 모두 있으면 Stable/Experimental 릴리스 APK도 추가 생성합니다.
+- 릴리스 서명 설정이 빠진 상태에서 Release 빌드를 실행하면 빌드를 실패시켜 무서명 APK가 배포용으로 오인되지 않게 합니다.
 
-- APK 설치 및 앱 실행
-- 알림 접근 권한 허용/해제 확인
-- API 키 저장 및 앱 재실행 후 유지 확인
-- 자동 답장 기본값이 OFF인지 확인
-- 개인 대화 테스트 계정으로 RemoteInput 답장 확인
-- 답장 액션이 없는 알림은 무시되는지 확인
-- 동일 알림 중복 답장 여부 확인
-- 네트워크 오류 및 API 오류에서 앱이 중단되지 않는지 확인
+빌드 산출물에서 다음 경로를 확인합니다.
 
-실제 기기 테스트가 끝나기 전에는 Stable을 검증 완료된 제품으로 안내하지 않습니다.
+- `app/build/outputs/apk/stable/release/`
+- `app/build/outputs/apk/experimental/release/`
+
+## 4. 업데이트 호환성
+
+- Stable 패키지명은 `com.studio.autoreply`입니다.
+- Experimental 패키지명은 `com.studio.autoreply.experimental`입니다.
+- 기존 설치본을 업데이트하려면 해당 채널의 패키지명과 릴리스 서명키가 계속 같아야 합니다.
+- 버전 코드도 이전 설치본보다 높아야 합니다.
+- 기존에 디버그 키로 설치한 앱은 첫 릴리스 서명 APK 업데이트가 서명 불일치로 거부될 수 있습니다. 이 경우 최초 한 번만 앱을 삭제하고 릴리스 APK를 설치해야 하며, 앱 데이터는 삭제됩니다. 이후에는 같은 릴리스 키로 업데이트합니다.
+
+## 5. Google Play 프로텍트
+
+외부 APK 설치 시 Play 프로텍트 검사는 Android의 보안 절차입니다. STUDIO가 이를 끄거나 검사 화면을 숨길 수는 없습니다. 고정된 릴리스 서명은 업데이트 신뢰성을 높이지만, Play 프로텍트의 최초 설치 검사나 경고가 반드시 사라지는 것은 아닙니다.
+
+## 배포 전 확인
+
+- Stable 릴리스 APK 설치 및 실행
+- 같은 서명으로 버전 업데이트 설치
+- 앱 데이터 유지 여부 확인
+- Experimental은 Stable과 별도 설치 가능 여부 확인
+- Android 기기에서 실제 권한과 자동화 동작 검증
