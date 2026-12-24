@@ -10,6 +10,7 @@ class LocalStudioBotApi(context: Context) : StudioBotApi {
 
     override fun log(message: String) {
         Log.i("STUDIO_SCRIPT", message.take(2_000))
+        StudioConsole.info(message)
     }
 
     override fun reply(conversationId: String, message: String) {
