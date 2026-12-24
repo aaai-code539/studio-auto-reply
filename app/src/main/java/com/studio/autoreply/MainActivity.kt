@@ -4,6 +4,7 @@ import android.app.Activity
 import android.content.ComponentName
 import android.content.Intent
 import android.os.Bundle
+import android.os.SystemClock
 import android.provider.Settings
 import android.text.InputType
 import android.view.ViewGroup
@@ -13,6 +14,7 @@ import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
+import java.util.concurrent.Executors
 
 class MainActivity : Activity() {
     private lateinit var status: TextView
@@ -21,6 +23,9 @@ class MainActivity : Activity() {
     private lateinit var model: EditText
     private lateinit var apiKey: EditText
     private lateinit var autoReplyButton: Button
+    private lateinit var benchmarkButton: Button
+    private lateinit var benchmarkStatus: TextView
+    private val benchmarkExecutor = Executors.newSingleThreadExecutor()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -76,6 +81,21 @@ class MainActivity : Activity() {
         content.addView(apiKey)
 
         content.addView(button("설정 저장") { saveSettings() })
+
+        content.addView(section("AI 속도 진단"))
+        content.addView(TextView(this).apply {
+            text = "저장된 공급자와 모델로 테스트 요청 3회를 순차 실행합니다. 실제 카카오톡 답장은 보내지 않습니다. API 사용량이 발생할 수 있습니다."
+            textSize = 13f
+        })
+        benchmarkButton = button("저장된 설정으로 3회 속도 측정") { runBenchmark() }
+        content.addView(benchmarkButton)
+        benchmarkStatus = TextView(this).apply {
+            textSize = 14f
+            setPadding(0, 8, 0, 12)
+            text = "측정 기록 없음"
+        }
+        content.addView(benchmarkStatus)
+
         content.addView(TextView(this).apply {
             text = "\n기본값\nGroq: openai/gpt-oss-120b\nNVIDIA: nvidia/nemotron-3-ultra-550b-a55b\n\n" +
                 "카카오톡 알림에 답장 액션이 포함된 경우에만 동작합니다. 자동 답장을 켜기 전에 " +
@@ -132,11 +152,72 @@ class MainActivity : Activity() {
             Toast.makeText(this, "HTTPS API 주소를 입력하세요.", Toast.LENGTH_LONG).show()
             return
         }
+        if (model.text.toString().trim().isBlank()) {
+            Toast.makeText(this, "모델 ID를 입력하세요.", Toast.LENGTH_LONG).show()
+            return
+        }
         StudioPrefs.set(this, "provider", selected)
         StudioPrefs.set(this, "endpoint", endpoint.text.toString().trim())
         StudioPrefs.set(this, "model", model.text.toString().trim())
         SecretStore.save(this, apiKey.text.toString().trim())
         Toast.makeText(this, "설정을 저장했습니다.", Toast.LENGTH_SHORT).show()
+    }
+
+    private fun runBenchmark() {
+        if (benchmarkButton.isEnabled.not()) return
+        val selected = provider.text.toString().trim()
+        val selectedEndpoint = endpoint.text.toString().trim()
+        val selectedModel = model.text.toString().trim()
+        val key = apiKey.text.toString().trim()
+        if (selected != "Groq" && selected != "NVIDIA") {
+            Toast.makeText(this, "공급자는 Groq 또는 NVIDIA로 입력하세요.", Toast.LENGTH_LONG).show()
+            return
+        }
+        if (!selectedEndpoint.startsWith("https://") || selectedModel.isBlank() || key.isBlank()) {
+            Toast.makeText(this, "HTTPS 주소, 모델 ID, API 키를 입력하세요.", Toast.LENGTH_LONG).show()
+            return
+        }
+
+        saveSettings()
+        benchmarkButton.isEnabled = false
+        benchmarkButton.text = "측정 중…"
+        benchmarkStatus.text = "3회 요청을 순차 실행하고 있습니다. 잠시 기다려 주세요."
+        benchmarkExecutor.execute {
+            val durations = ArrayList<Long>()
+            var failure: String? = null
+            for (index in 1..3) {
+                try {
+                    val started = SystemClock.elapsedRealtime()
+                    val answer = AiClient.generateReply(
+                        this,
+                        "속도 측정 테스트입니다. '확인'이라고만 답하세요.",
+                        "benchmark$index"
+                    )
+                    val elapsed = SystemClock.elapsedRealtime() - started
+                    if (answer.isBlank()) throw IllegalStateException("빈 응답")
+                    durations.add(elapsed)
+                } catch (error: Exception) {
+                    failure = error.message ?: error.javaClass.simpleName
+                    break
+                }
+            }
+
+            runOnUiThread {
+                benchmarkButton.isEnabled = true
+                benchmarkButton.text = "저장된 설정으로 3회 속도 측정"
+                if (failure != null) {
+                    benchmarkStatus.text = "측정 실패: $failure\nAPI 설정과 공급자별 모델 접근 권한을 확인하세요."
+                } else {
+                    val sorted = durations.sorted()
+                    val average = durations.sum() / durations.size
+                    val median = sorted[sorted.size / 2]
+                    val p95 = sorted[((sorted.size * 95 + 99) / 100 - 1).coerceIn(0, sorted.lastIndex)]
+                    benchmarkStatus.text =
+                        "공급자: $selected · 모델: $selectedModel\n" +
+                        "측정: 3회 성공\n평균: ${average}ms\n중앙값: ${median}ms\nP95(3회 표본): ${p95}ms"
+                }
+            }
+        }
     }
 
     private fun toggleAutoReply() {
@@ -166,5 +247,10 @@ class MainActivity : Activity() {
         val auto = if (StudioPrefs.autoReply(this)) "켜짐" else "꺼짐"
         status.text = "알림 접근: $permission\n자동 답장: $auto"
         autoReplyButton.text = if (StudioPrefs.autoReply(this)) "자동 답장 끄기" else "자동 답장 켜기"
+    }
+
+    override fun onDestroy() {
+        benchmarkExecutor.shutdownNow()
+        super.onDestroy()
     }
 }
