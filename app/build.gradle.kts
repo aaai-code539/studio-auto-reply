@@ -12,27 +12,9 @@ android {
         applicationId = "com.studio.autoreply"
         minSdk = 26
         targetSdk = 35
-        versionCode = 1
-        versionName = "1.0"
+        versionCode = 3
+        versionName = "1.0.2"
         ndk { abiFilters += listOf("arm64-v8a", "x86_64") }
-    }
-
-    flavorDimensions += "channel"
-    productFlavors {
-        create("stable") {
-            dimension = "channel"
-            applicationId = "com.studio.autoreply"
-            versionCode = 2
-            versionName = "1.0.1"
-            buildConfigField("String", "CHANNEL_NAME", "\"Stable\"")
-        }
-        create("experimental") {
-            dimension = "channel"
-            applicationId = "com.studio.autoreply.experimental"
-            versionName = "1.1-experimental"
-            versionCode = 2
-            buildConfigField("String", "CHANNEL_NAME", "\"Experimental\"")
-        }
     }
 
     val keystorePath = System.getenv("ANDROID_KEYSTORE_PATH")

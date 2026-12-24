@@ -33,7 +33,7 @@ class StudioNotificationListener : NotificationListenerService() {
     private val recent = LinkedHashMap<String, Long>()
 
     override fun onNotificationPosted(sbn: StatusBarNotification) {
-        val receivedAt = SystemClock.elapsedRealtime()
+        val receivedAt = SystemClock.elapsedRealtimeNanos()
         if (sbn.packageName != KAKAO_PACKAGE) return
         if (!StudioPrefs.autoReply(this) || !StudioPrefs.dataTransferConsent(this)) return
 
@@ -97,11 +97,13 @@ class StudioNotificationListener : NotificationListenerService() {
 
         Log.d(
             TAG,
-            "event=$eventId queued receive_to_queue_ms=${queuedAt - receivedAt} " +
+            "event=$eventId queued receive_to_queue_ms=${toMillis(queuedAt - receivedAt)} " +
                 "pending=$pendingCount active_conversations=${activeConversations.size} " +
                 "workers=${executor.activeCount}"
         )
     }
+
+    private fun toMillis(nanos: Long): Double = nanos / 1_000_000.0
 
     private fun enqueue(conversationKey: String, task: PendingReply): Boolean {
         synchronized(schedulerLock) {
@@ -151,7 +153,7 @@ class StudioNotificationListener : NotificationListenerService() {
         var stage = "ai"
         Log.i(
             TAG,
-            "event=${task.eventId} started queue_wait_ms=${workerStartedAt - task.queuedAt} " +
+            "event=${task.eventId} started queue_wait_ms=${toMillis(workerStartedAt - task.queuedAt)} " +
                 "queue_remaining=$pendingCount workers=${executor.activeCount}"
         )
         try {
@@ -162,7 +164,7 @@ class StudioNotificationListener : NotificationListenerService() {
 
             val aiStartedAt = SystemClock.elapsedRealtime()
             val reply = AiClient.generateReply(this, task.incoming, task.eventId).trim()
-            val aiDuration = SystemClock.elapsedRealtime() - aiStartedAt
+            val aiDuration = SystemClock.elapsedRealtimeNanos() - aiStartedAt
             if (reply.isBlank() || !StudioPrefs.autoReply(this) || !StudioPrefs.dataTransferConsent(this)) {
                 Log.i(TAG, "event=${task.eventId} skipped=empty_or_disabled ai_ms=$aiDuration")
                 return
@@ -171,21 +173,21 @@ class StudioNotificationListener : NotificationListenerService() {
             stage = "send_submit"
             val sendStartedAt = SystemClock.elapsedRealtime()
             sendReply(task.action, task.remoteInput, reply.take(MAX_REPLY_LENGTH))
-            val sendSubmitDuration = SystemClock.elapsedRealtime() - sendStartedAt
-            val totalDuration = SystemClock.elapsedRealtime() - task.receivedAt
+            val sendSubmitDuration = SystemClock.elapsedRealtimeNanos() - sendStartedAt
+            val totalDuration = SystemClock.elapsedRealtimeNanos() - task.receivedAt
 
             Log.i(
                 TAG,
                 "event=${task.eventId} complete " +
                     "queue_wait_ms=${workerStartedAt - task.queuedAt} " +
-                    "ai_ms=$aiDuration send_submit_ms=$sendSubmitDuration " +
-                    "total_ms=$totalDuration"
+                    "ai_ms=${toMillis(aiDuration)} send_submit_ms=${toMillis(sendSubmitDuration)} " +
+                    "total_ms=${toMillis(totalDuration)}"
             )
         } catch (error: Exception) {
-            val elapsed = SystemClock.elapsedRealtime() - workerStartedAt
+            val elapsed = SystemClock.elapsedRealtimeNanos() - workerStartedAt
             Log.w(
                 TAG,
-                "event=${task.eventId} failed stage=$stage elapsed_ms=$elapsed " +
+                "event=${task.eventId} failed stage=$stage elapsed_ms=${toMillis(elapsed)} " +
                     "error=${error.javaClass.simpleName}"
             )
         }
