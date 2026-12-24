@@ -18,7 +18,7 @@ enum class ScriptLanguage(
     GO("Go", "go", RuntimeKind.COMPILED),
     RUST("Rust", "rs", RuntimeKind.NATIVE),
     PHP("PHP", "php", RuntimeKind.EMBEDDED),
-    RUBY("Ruby", "rb", RuntimeKind.EMBEDDED),
+    SWIFT("Swift", "swift", RuntimeKind.COMPILED),
     DART("Dart", "dart", RuntimeKind.COMPILED),
     SQL("SQL", "sql", RuntimeKind.DATA),
     HTML("HTML", "html", RuntimeKind.MARKUP),
