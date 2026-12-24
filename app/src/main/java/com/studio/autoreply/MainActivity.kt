@@ -34,15 +34,9 @@ class MainActivity : Activity() {
             if (android.os.Build.VERSION.SDK_INT >= 29) {
                 window.isNavigationBarContrastEnforced = false
             }
-            if (android.os.Build.VERSION.SDK_INT >= 30) {
-                val lightBars = android.view.WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS or
-                    android.view.WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS
-                window.insetsController?.setSystemBarsAppearance(lightBars, lightBars)
-            } else {
-                @Suppress("DEPRECATION")
-                window.decorView.systemUiVisibility =
-                    View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR or View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR
-            }
+            @Suppress("DEPRECATION")
+            window.decorView.systemUiVisibility =
+                View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR or View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR
             buildShell()
             renderTab()
             StudioConsole.info("STUDIO workspace opened")
