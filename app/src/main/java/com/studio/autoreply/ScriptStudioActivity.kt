@@ -31,6 +31,8 @@ class ScriptStudioActivity : Activity() {
         repository = ScriptRepository(this)
         window.statusBarColor = StudioUi.background
         window.navigationBarColor = StudioUi.surface
+        @Suppress("DEPRECATION")
+        window.decorView.systemUiVisibility = android.view.View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR or android.view.View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR
         buildUi()
         openFromIntent()
         if (intent.getBooleanExtra("show_files", false)) showFiles()
