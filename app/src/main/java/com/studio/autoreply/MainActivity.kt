@@ -99,7 +99,7 @@ class MainActivity : Activity() {
 
         content.addView(section("개인정보 및 데이터 전송"))
         content.addView(TextView(this).apply {
-            text = "STUDIO는 별도 회원 계정이나 중앙 대화 저장 서버를 사용하지 않습니다. API 설정과 암호화된 API 키는 이 앱이 설치된 기기의 앱 전용 저장공간에 보관됩니다. 자동 답장을 사용하면 알림에서 확인한 상대 표시 이름과 메시지 내용이 선택한 Groq 또는 NVIDIA API로 전송됩니다. 해당 공급자의 데이터 처리 정책이 적용되며 API 사용 요금이 발생할 수 있습니다."
+            text = "STUDIO는 별도 회원 계정이나 중앙 대화 저장 서버를 사용하지 않습니다. API 설정과 암호화된 API 키는 이 앱이 설치된 기기의 앱 전용 저장공간에 보관됩니다. 자동 답장을 사용하면 알림에서 확인한 상대 표시 이름과 메시지 내용이 설정한 API 주소로 전송됩니다. 기본 주소는 Groq 또는 NVIDIA이며, API 주소를 직접 변경했다면 해당 주소 운영자가 데이터를 처리합니다. API 사용 요금이 발생할 수 있습니다."
             textSize = 13f
         })
         content.addView(button("AI 데이터 전송 동의 철회") {
@@ -262,9 +262,8 @@ class MainActivity : Activity() {
             .setTitle("AI 공급자에게 메시지를 전송합니다")
             .setMessage(
                 "자동 답장을 생성하기 위해 카카오톡 알림에서 확인한 상대 표시 이름과 메시지 내용이 " +
-                    "현재 선택한 AI 공급자(Groq 또는 NVIDIA)의 API로 전송됩니다. " +
-                    "STUDIO는 이 대화 내용을 자체 서버에 저장하지 않지만, 전송된 데이터에는 해당 AI 공급자의 " +
-                    "개인정보 및 데이터 처리 정책이 적용됩니다. API 사용 요금은 해당 API 계정에 청구될 수 있습니다. " +
+                    "현재 설정한 API 주소로 전송됩니다. 기본 주소는 Groq 또는 NVIDIA이며, API 주소를 직접 변경했다면 해당 주소 운영자가 데이터를 처리합니다. " +
+                    "STUDIO는 이 대화 내용을 자체 서버에 저장하지 않습니다. API 사용 요금은 해당 API 계정에 청구될 수 있습니다. " +
                     "동의하지 않으면 자동 답장을 켜지 마세요. 설정 화면의 'AI 데이터 전송 동의 철회'로 언제든 동의를 철회할 수 있습니다."
             )
             .setNegativeButton("취소", null)
