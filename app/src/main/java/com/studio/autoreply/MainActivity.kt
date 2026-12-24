@@ -7,6 +7,9 @@ import android.os.Bundle
 import android.provider.Settings
 import android.view.Gravity
 import android.view.View
+import android.widget.EditText
+import android.text.Editable
+import android.text.TextWatcher
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
@@ -130,26 +133,85 @@ class MainActivity : Activity() {
             gravity = Gravity.CENTER_VERTICAL
         }
         val titleBlock = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        titleBlock.addView(StudioUi.label(this, "내 작업공간", 23f, StudioUi.text, true))
+        titleBlock.addView(StudioUi.label(this, "Workspace", 23f, StudioUi.text, true))
         titleBlock.addView(StudioUi.label(this, "기기에 저장된 스크립트", 12f, StudioUi.muted))
         top.addView(titleBlock, LinearLayout.LayoutParams(0, -2, 1f))
         top.addView(StudioUi.action(this, "+ 새 스크립트", true) { openEditor(createNew = true) })
         contentHost.addView(top)
-        StudioUi.addGap(this, contentHost, 22)
+        StudioUi.addGap(this, contentHost, 16)
 
         val documents = repository.list()
-        val summary = StudioUi.panel(this, 16)
-        summary.addView(StudioUi.label(this, "개발 환경", 14f, StudioUi.text, true))
-        StudioUi.addGap(this, summary, 12)
-        val runtimes = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        val js = runtimeItem("JS", "JavaScript", "Rhino")
-        val py = runtimeItem("PY", "Python", "CPython 3.13")
-        runtimes.addView(js, LinearLayout.LayoutParams(0, -2, 1f))
-        StudioUi.addRowGap(this, runtimes, 10)
-        runtimes.addView(py, LinearLayout.LayoutParams(0, -2, 1f))
-        summary.addView(runtimes)
-        contentHost.addView(summary)
-        StudioUi.addGap(this, contentHost, 24)
+        val search = EditText(this).apply {
+            hint = "프로젝트, 스크립트, 언어 검색"
+            textSize = 13f
+            singleLine = true
+            setTextColor(StudioUi.text)
+            setHintTextColor(StudioUi.muted)
+            setPadding(StudioUi.dp(this@MainActivity, 13), StudioUi.dp(this@MainActivity, 11),
+                StudioUi.dp(this@MainActivity, 13), StudioUi.dp(this@MainActivity, 11))
+            background = StudioUi.shape(this@MainActivity, StudioUi.surface, 8, StudioUi.border)
+        }
+        contentHost.addView(search, StudioUi.margin(this, bottom = 10))
+
+        var query = ""
+        var activeFilter = "all"
+        val scriptRows = mutableListOf<Pair<View, ScriptDocument>>()
+        fun applyWorkspaceFilter() {
+            scriptRows.forEach { (view, document) ->
+                val matchesQuery = query.isBlank() ||
+                    document.name.contains(query, ignoreCase = true) ||
+                    document.language.displayName.contains(query, ignoreCase = true) ||
+                    document.language.fileExtension.contains(query, ignoreCase = true)
+                val executable = document.language == ScriptLanguage.JAVASCRIPT ||
+                    document.language == ScriptLanguage.PYTHON
+                val matchesFilter = when (activeFilter) {
+                    "runnable" -> executable
+                    "editor" -> !executable
+                    else -> true
+                }
+                view.visibility = if (matchesQuery && matchesFilter) View.VISIBLE else View.GONE
+            }
+        }
+
+        val filters = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        listOf("all" to "전체", "runnable" to "실행 가능", "editor" to "편집 전용").forEach { (key, label) ->
+            val chip = StudioUi.action(this, label, key == activeFilter) {
+                activeFilter = key
+                filters.childrenCompat().forEach { child ->
+                    if (child is TextView) {
+                        child.background = StudioUi.shape(this, StudioUi.surfaceRaised, 7, StudioUi.border)
+                        child.setTextColor(StudioUi.text)
+                    }
+                }
+                filters.childrenCompat().firstOrNull { it.tag == key }?.let { selected ->
+                    if (selected is TextView) {
+                        selected.background = StudioUi.shape(this, StudioUi.selectedSurface, 7, StudioUi.accent)
+                        selected.setTextColor(StudioUi.accent)
+                    }
+                }
+                applyWorkspaceFilter()
+            }
+            chip.tag = key
+            chip.textSize = 11f
+            chip.minHeight = StudioUi.dp(this, 38)
+            if (key == activeFilter) {
+                chip.background = StudioUi.shape(this, StudioUi.selectedSurface, 7, StudioUi.accent)
+                chip.setTextColor(StudioUi.accent)
+            }
+            filters.addView(chip, LinearLayout.LayoutParams(0, -2, 1f))
+            if (key != "editor") StudioUi.addRowGap(this, filters, 6)
+        }
+        contentHost.addView(filters)
+        StudioUi.addGap(this, contentHost, 16)
+
+        search.addTextChangedListener(object : TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
+                query = s?.toString()?.trim().orEmpty()
+                applyWorkspaceFilter()
+            }
+            override fun afterTextChanged(s: Editable?) {}
+        })
 
         val section = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -161,6 +223,8 @@ class MainActivity : Activity() {
         contentHost.addView(section)
         StudioUi.addGap(this, contentHost, 10)
 
+        val listHost = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        contentHost.addView(listHost)
         if (documents.isEmpty()) {
             val empty = StudioUi.panel(this, 20)
             empty.gravity = Gravity.CENTER
@@ -169,7 +233,7 @@ class MainActivity : Activity() {
             empty.addView(StudioUi.label(this, "새 스크립트를 만들고 바로 실행해 봐.", 12f, StudioUi.muted))
             StudioUi.addGap(this, empty, 15)
             empty.addView(StudioUi.action(this, "첫 스크립트 만들기", true) { openEditor(createNew = true) })
-            contentHost.addView(empty)
+            listHost.addView(empty)
         } else {
             documents.forEach { document ->
                 val row = LinearLayout(this).apply {
@@ -177,7 +241,7 @@ class MainActivity : Activity() {
                     gravity = Gravity.CENTER_VERTICAL
                     setPadding(StudioUi.dp(this@MainActivity, 13), StudioUi.dp(this@MainActivity, 14),
                         StudioUi.dp(this@MainActivity, 13), StudioUi.dp(this@MainActivity, 14))
-                    background = StudioUi.shape(this@MainActivity, StudioUi.surface, 12, StudioUi.border)
+                    background = StudioUi.shape(this@MainActivity, StudioUi.surface, 8, StudioUi.border)
                     isClickable = true
                     isFocusable = true
                     setOnClickListener { openEditor(document.id, document.language.name, document.name) }
@@ -189,14 +253,18 @@ class MainActivity : Activity() {
                 }
                 detail.addView(StudioUi.label(this, document.name, 14f, StudioUi.text, true))
                 StudioUi.addGap(this, detail, 5)
+                val runnable = document.language == ScriptLanguage.JAVASCRIPT ||
+                    document.language == ScriptLanguage.PYTHON
                 detail.addView(StudioUi.label(this,
-                    "${document.language.displayName}  ·  ${StudioUi.relativeTime(document.updatedAt)}",
+                    "${document.language.displayName}  ·  ${if (runnable) "실행 가능" else "편집 전용"}  ·  ${StudioUi.relativeTime(document.updatedAt)}",
                     11f, StudioUi.muted))
                 row.addView(detail, LinearLayout.LayoutParams(0, -2, 1f))
                 row.addView(StudioUi.label(this, "›", 24f, StudioUi.muted))
-                contentHost.addView(row, StudioUi.margin(this, bottom = 9))
+                listHost.addView(row, StudioUi.margin(this, bottom = 8))
+                scriptRows.add(row to document)
             }
         }
+        applyWorkspaceFilter()
     }
 
     private fun runtimeItem(code: String, name: String, engine: String): LinearLayout =
