@@ -2,6 +2,7 @@ package com.studio.autoreply
 
 import android.content.Context
 import java.io.File
+import java.util.Properties
 import java.util.UUID
 
 data class ScriptDocument(
@@ -12,11 +13,16 @@ data class ScriptDocument(
     val updatedAt: Long
 )
 
-/** Stores scripts inside the app-private directory; user input is never a path. */
+/** Stores scripts and display metadata inside app-private storage. */
 class ScriptRepository(context: Context) {
     private val root = File(context.filesDir, "studio/scripts").apply {
         if (!exists() && !mkdirs()) {
             throw IllegalStateException("스크립트 저장공간을 만들 수 없습니다.")
+        }
+    }.canonicalFile
+    private val metadataRoot = File(root, ".metadata").apply {
+        if (!exists() && !mkdirs()) {
+            throw IllegalStateException("스크립트 메타데이터 저장공간을 만들 수 없습니다.")
         }
     }.canonicalFile
 
@@ -30,6 +36,7 @@ class ScriptRepository(context: Context) {
         val id = UUID.randomUUID().toString()
         val file = scriptFile(id, language)
         file.writeText(initialContent, Charsets.UTF_8)
+        writeName(id, safeName)
         return ScriptDocument(id, safeName, language, initialContent, file.lastModified())
     }
 
@@ -38,6 +45,7 @@ class ScriptRepository(context: Context) {
         val safeName = validateName(document.name)
         val file = scriptFile(document.id, document.language)
         file.writeText(document.content, Charsets.UTF_8)
+        writeName(document.id, safeName)
         return document.copy(name = safeName, updatedAt = file.lastModified())
     }
 
@@ -45,8 +53,9 @@ class ScriptRepository(context: Context) {
     fun read(id: String, language: ScriptLanguage, name: String): ScriptDocument {
         val file = scriptFile(id, language)
         require(file.isFile) { "스크립트 파일을 찾을 수 없습니다." }
+        val displayName = readName(id) ?: validateName(name)
         return ScriptDocument(
-            id, validateName(name), language, file.readText(Charsets.UTF_8), file.lastModified()
+            id, displayName, language, file.readText(Charsets.UTF_8), file.lastModified()
         )
     }
 
@@ -56,13 +65,9 @@ class ScriptRepository(context: Context) {
             ?.filter { it.isFile && it.extension.isNotBlank() }
             ?.mapNotNull { file ->
                 val language = ScriptLanguage.fromExtension(file.extension) ?: return@mapNotNull null
-                ScriptDocument(
-                    file.nameWithoutExtension,
-                    file.nameWithoutExtension,
-                    language,
-                    "",
-                    file.lastModified()
-                )
+                val id = file.nameWithoutExtension
+                val displayName = readName(id) ?: id
+                ScriptDocument(id, displayName, language, "", file.lastModified())
             }
             ?.sortedByDescending { it.updatedAt }
             ?: emptyList()
@@ -73,6 +78,31 @@ class ScriptRepository(context: Context) {
         if (file.exists() && !file.delete()) {
             throw IllegalStateException("스크립트를 삭제하지 못했습니다.")
         }
+        metadataFile(id).delete()
+    }
+
+    private fun writeName(id: String, name: String) {
+        val properties = Properties().apply { setProperty("name", name) }
+        metadataFile(id).outputStream().use { properties.store(it, "STUDIO script metadata") }
+    }
+
+    private fun readName(id: String): String? {
+        val file = metadataFile(id)
+        if (!file.isFile) return null
+        return try {
+            val properties = Properties()
+            file.inputStream().use { properties.load(it) }
+            properties.getProperty("name")?.let { validateName(it) }
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    private fun metadataFile(id: String): File {
+        require(id.matches(Regex("[A-Za-z0-9-]{1,80}"))) { "잘못된 스크립트 ID입니다." }
+        val file = File(metadataRoot, "$id.properties").canonicalFile
+        require(file.parentFile == metadataRoot) { "허용되지 않은 메타데이터 경로입니다." }
+        return file
     }
 
     private fun scriptFile(id: String, language: ScriptLanguage): File {
