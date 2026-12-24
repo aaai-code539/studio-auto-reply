@@ -26,6 +26,7 @@ class MainActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        StudioUi.initialize(this)
         try {
             repository = ScriptRepository(this)
             if (StudioPrefs.autoReply(this)) StudioPrefs.setAutoReply(this, false)
