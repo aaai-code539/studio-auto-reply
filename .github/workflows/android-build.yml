@@ -5,7 +5,7 @@ on:
     branches: [ main ]
     tags: [ "v*" ]
   pull_request:
-    branches: [ main, feat/reference-dark-console-ui ]
+    branches: [ main, feat/reference-dark-console-ui, feat/mobile-ide-ui-overhaul ]
   workflow_dispatch:
 
 permissions:
