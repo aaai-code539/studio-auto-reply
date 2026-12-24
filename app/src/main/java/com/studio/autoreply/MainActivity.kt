@@ -28,7 +28,7 @@ class MainActivity : Activity() {
         window.statusBarColor = StudioUi.background
         window.navigationBarColor = StudioUi.surface
         @Suppress("DEPRECATION")
-        window.decorView.systemUiVisibility = 0
+        window.decorView.systemUiVisibility = View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR or View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR
         buildShell()
         renderTab()
         StudioConsole.info("STUDIO workspace opened")
