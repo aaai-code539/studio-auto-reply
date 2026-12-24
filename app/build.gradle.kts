@@ -1,6 +1,7 @@
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
+    id("com.chaquo.python")
 }
 
 android {
@@ -13,6 +14,7 @@ android {
         targetSdk = 35
         versionCode = 1
         versionName = "1.0"
+        ndk { abiFilters += listOf("arm64-v8a", "x86_64") }
     }
 
     flavorDimensions += "channel"
@@ -36,11 +38,8 @@ android {
     val keyAlias = System.getenv("ANDROID_KEY_ALIAS")
     val keystorePassword = System.getenv("ANDROID_KEYSTORE_PASSWORD")
     val keyPassword = System.getenv("ANDROID_KEY_PASSWORD")
-    val releaseSigningReady = !keystorePath.isNullOrBlank() &&
-        !keyAlias.isNullOrBlank() &&
-        !keystorePassword.isNullOrBlank() &&
-        !keyPassword.isNullOrBlank()
-
+    val releaseSigningReady = !keystorePath.isNullOrBlank() && !keyAlias.isNullOrBlank() &&
+        !keystorePassword.isNullOrBlank() && !keyPassword.isNullOrBlank()
     val releaseSigning = if (releaseSigningReady) {
         signingConfigs.create("release") {
             storeFile = file(keystorePath!!)
@@ -48,29 +47,26 @@ android {
             storePassword = keystorePassword!!
             this.keyPassword = keyPassword!!
         }
-    } else {
-        null
-    }
+    } else null
 
     buildTypes {
         getByName("release") {
             isMinifyEnabled = false
-            if (releaseSigning != null) {
-                signingConfig = releaseSigning
-            }
+            if (releaseSigning != null) signingConfig = releaseSigning
         }
     }
-
-    buildFeatures {
-        buildConfig = true
-    }
-
+    buildFeatures { buildConfig = true }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
+    kotlinOptions { jvmTarget = "17" }
+}
 
-    kotlinOptions {
-        jvmTarget = "17"
-    }
+chaquopy {
+    defaultConfig { version = "3.13" }
+}
+
+dependencies {
+    implementation("org.mozilla:rhino:1.7.15")
 }
