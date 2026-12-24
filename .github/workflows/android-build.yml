@@ -36,7 +36,7 @@ jobs:
 
       - name: Build Stable and Experimental
         run: |
-          gradle :app:assembleStableDebug :app:assembleExperimentalDebug
+          gradle :app:assembleStableDebug :app:assembleExperimentalDebug --stacktrace
 
       - name: Upload APK artifacts
         uses: actions/upload-artifact@v4
