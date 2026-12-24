@@ -177,16 +177,15 @@ class MainActivity : Activity() {
         listOf("all" to "전체", "runnable" to "실행 가능", "editor" to "편집 전용").forEach { (key, label) ->
             val chip = StudioUi.action(this, label, key == activeFilter) {
                 activeFilter = key
-                filters.childrenCompat().forEach { child ->
+                for (i in 0 until filters.childCount) {
+                    val child = filters.getChildAt(i)
                     if (child is TextView) {
                         child.background = StudioUi.shape(this, StudioUi.surfaceRaised, 7, StudioUi.border)
                         child.setTextColor(StudioUi.text)
                     }
-                }
-                filters.childrenCompat().firstOrNull { it.tag == key }?.let { selected ->
-                    if (selected is TextView) {
-                        selected.background = StudioUi.shape(this, StudioUi.selectedSurface, 7, StudioUi.accent)
-                        selected.setTextColor(StudioUi.accent)
+                    if (child.tag == key && child is TextView) {
+                        child.background = StudioUi.shape(this, StudioUi.selectedSurface, 7, StudioUi.accent)
+                        child.setTextColor(StudioUi.accent)
                     }
                 }
                 applyWorkspaceFilter()
