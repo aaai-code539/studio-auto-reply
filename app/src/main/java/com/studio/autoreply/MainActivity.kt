@@ -30,6 +30,9 @@ class MainActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (StudioPrefs.autoReply(this) && !StudioPrefs.dataTransferConsent(this)) {
+            StudioPrefs.setAutoReply(this, false)
+        }
         buildScreen()
         loadSettings()
         refreshStatus()
