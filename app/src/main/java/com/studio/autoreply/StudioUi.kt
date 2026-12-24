@@ -14,20 +14,20 @@ import java.util.Locale
 
 /** Shared STUDIO design system: sans-serif UI, monospace only for source and terminal output. */
 object StudioUi {
-    val background = Color.rgb(15, 18, 22)
-    val surface = Color.rgb(24, 29, 35)
-    val surfaceRaised = Color.rgb(32, 39, 46)
-    val selectedSurface = Color.rgb(28, 57, 48)
-    val border = Color.rgb(53, 63, 70)
-    val text = Color.rgb(239, 243, 245)
-    val muted = Color.rgb(157, 169, 177)
-    val accent = Color.rgb(88, 220, 166)
-    val green = Color.rgb(88, 220, 166)
-    val amber = Color.rgb(242, 187, 91)
-    val red = Color.rgb(244, 105, 105)
-    val terminal = Color.rgb(9, 12, 15)
-    val consoleText = Color.rgb(211, 222, 216)
-    val consoleMuted = Color.rgb(128, 145, 136)
+    val background = Color.rgb(255, 255, 255)
+    val surface = Color.rgb(255, 255, 255)
+    val surfaceRaised = Color.rgb(241, 245, 249)
+    val selectedSurface = Color.rgb(209, 250, 229)
+    val border = Color.rgb(226, 232, 240)
+    val text = Color.rgb(17, 24, 39)
+    val muted = Color.rgb(71, 85, 105)
+    val accent = Color.rgb(6, 95, 70)
+    val green = Color.rgb(6, 95, 70)
+    val amber = Color.rgb(146, 64, 14)
+    val red = Color.rgb(185, 28, 28)
+    val terminal = Color.rgb(248, 250, 252)
+    val consoleText = Color.rgb(17, 24, 39)
+    val consoleMuted = Color.rgb(71, 85, 105)
 
     fun ui(): Typeface = Typeface.create("sans-serif", Typeface.NORMAL)
     fun uiMedium(): Typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
@@ -65,7 +65,7 @@ object StudioUi {
         TextView(context).apply {
             text = value
             textSize = 13f
-            setTextColor(if (primary) Color.rgb(8, 25, 18) else StudioUi.text)
+            setTextColor(if (primary) Color.WHITE else StudioUi.text)
             gravity = Gravity.CENTER
             includeFontPadding = false
             typeface = uiMedium()
@@ -82,7 +82,7 @@ object StudioUi {
         TextView(context).apply {
             text = value
             textSize = 10f
-            setTextColor(if (color == accent || color == green) Color.rgb(8, 25, 18) else color)
+            setTextColor(if (color == accent || color == green) Color.WHITE else color)
             includeFontPadding = false
             typeface = uiMedium()
             gravity = Gravity.CENTER
