@@ -11,13 +11,11 @@ import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 
-/** Compact, list-first developer workspace inspired by classic Android bot utilities. */
+/** Developer workspace with separate Workspace, Editor, Console and Settings destinations. */
 class MainActivity : Activity() {
     private lateinit var repository: ScriptRepository
     private lateinit var contentHost: LinearLayout
-    private lateinit var tabScripts: TextView
-    private lateinit var tabRuntime: TextView
-    private lateinit var tabSettings: TextView
+    private lateinit var tabs: List<TextView>
     private var selectedTab = 0
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -25,11 +23,12 @@ class MainActivity : Activity() {
         repository = ScriptRepository(this)
         if (StudioPrefs.autoReply(this)) StudioPrefs.setAutoReply(this, false)
         window.statusBarColor = StudioUi.background
-        window.navigationBarColor = StudioUi.background
+        window.navigationBarColor = StudioUi.surface
         @Suppress("DEPRECATION")
         window.decorView.systemUiVisibility = 0
         buildShell()
         renderTab()
+        StudioConsole.info("STUDIO workspace opened")
     }
 
     override fun onResume() {
@@ -45,217 +44,256 @@ class MainActivity : Activity() {
         val toolbar = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(StudioUi.dp(this@MainActivity, 18), StudioUi.dp(this@MainActivity, 10),
-                StudioUi.dp(this@MainActivity, 14), StudioUi.dp(this@MainActivity, 10))
-            background = StudioUi.shape(this@MainActivity, StudioUi.surface, 0)
+            setPadding(StudioUi.dp(this@MainActivity, 18), StudioUi.dp(this@MainActivity, 14),
+                StudioUi.dp(this@MainActivity, 18), StudioUi.dp(this@MainActivity, 12))
         }
-        val titleBlock = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        titleBlock.addView(StudioUi.label(this, "</> Studio Coding App", 17f, StudioUi.text, true))
-        titleBlock.addView(StudioUi.label(this, "LOCAL SCRIPT WORKSPACE", 9f, StudioUi.muted, true))
-        toolbar.addView(titleBlock, LinearLayout.LayoutParams(0, -2, 1f))
-        toolbar.addView(StudioUi.chip(this, BuildConfig.CHANNEL_NAME.uppercase(), StudioUi.cyan))
+        val brand = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        brand.addView(StudioUi.label(this, "STUDIO", 19f, StudioUi.text, true))
+        brand.addView(StudioUi.label(this, "DEVELOPER WORKSPACE", 9f, StudioUi.muted, true))
+        toolbar.addView(brand, LinearLayout.LayoutParams(0, -2, 1f))
+        toolbar.addView(StudioUi.chip(this, BuildConfig.CHANNEL_NAME.uppercase(), StudioUi.accent))
         root.addView(toolbar)
-        root.addView(View(this).apply { setBackgroundColor(StudioUi.border) },
-            LinearLayout.LayoutParams(-1, StudioUi.dp(this, 1)))
+        root.addView(StudioUi.rule(this))
 
         contentHost = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(StudioUi.dp(this@MainActivity, 16), StudioUi.dp(this@MainActivity, 14),
-                StudioUi.dp(this@MainActivity, 16), StudioUi.dp(this@MainActivity, 8))
+            setPadding(StudioUi.dp(this@MainActivity, 16), StudioUi.dp(this@MainActivity, 16),
+                StudioUi.dp(this@MainActivity, 16), StudioUi.dp(this@MainActivity, 12))
         }
         root.addView(contentHost, LinearLayout.LayoutParams(-1, 0, 1f))
 
         val nav = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER
-            setPadding(StudioUi.dp(this@MainActivity, 8), StudioUi.dp(this@MainActivity, 7),
-                StudioUi.dp(this@MainActivity, 8), StudioUi.dp(this@MainActivity, 7))
+            setPadding(StudioUi.dp(this@MainActivity, 6), StudioUi.dp(this@MainActivity, 5),
+                StudioUi.dp(this@MainActivity, 6), StudioUi.dp(this@MainActivity, 5))
             background = StudioUi.shape(this@MainActivity, StudioUi.surface, 0)
         }
-        tabScripts = navItem("▤", "스크립트") { selectTab(0) }
-        tabRuntime = navItem("⌘", "런타임") { selectTab(1) }
-        tabSettings = navItem("⚙", "설정") { selectTab(2) }
-        nav.addView(tabScripts, LinearLayout.LayoutParams(0, StudioUi.dp(this, 54), 1f))
-        nav.addView(tabRuntime, LinearLayout.LayoutParams(0, StudioUi.dp(this, 54), 1f))
-        nav.addView(tabSettings, LinearLayout.LayoutParams(0, StudioUi.dp(this, 54), 1f))
+        tabs = listOf(
+            navItem("▦", "Workspace", 0),
+            navItem("</>", "Editor", 1),
+            navItem("⌁", "Console", 2),
+            navItem("⚙", "Settings", 3)
+        )
+        tabs.forEach { nav.addView(it, LinearLayout.LayoutParams(0, StudioUi.dp(this, 54), 1f)) }
         root.addView(nav)
         setContentView(root)
     }
 
-    private fun navItem(symbol: String, label: String, click: () -> Unit): TextView =
+    private fun navItem(symbol: String, label: String, index: Int): TextView =
         TextView(this).apply {
             text = "$symbol\n$label"
-            textSize = 11f
+            textSize = 10f
             gravity = Gravity.CENTER
             includeFontPadding = false
+            typeface = StudioUi.monoBold()
             setLineSpacing(StudioUi.dp(this@MainActivity, 3).toFloat(), 1f)
+            minHeight = StudioUi.dp(this@MainActivity, 48)
             isClickable = true
             isFocusable = true
-            setOnClickListener { click() }
+            setOnClickListener { selectedTab = index; renderTab() }
         }
-
-    private fun selectTab(index: Int) {
-        selectedTab = index
-        renderTab()
-    }
 
     private fun renderTab() {
         if (!::contentHost.isInitialized) return
-        tabScripts.setTextColor(if (selectedTab == 0) StudioUi.accent else StudioUi.muted)
-        tabRuntime.setTextColor(if (selectedTab == 1) StudioUi.accent else StudioUi.muted)
-        tabSettings.setTextColor(if (selectedTab == 2) StudioUi.accent else StudioUi.muted)
+        tabs.forEachIndexed { index, tab ->
+            tab.setTextColor(if (selectedTab == index) StudioUi.accent else StudioUi.muted)
+            tab.background = if (selectedTab == index)
+                StudioUi.shape(this, StudioUi.selectedSurface, 9) else null
+        }
         contentHost.removeAllViews()
         when (selectedTab) {
-            0 -> showScripts()
-            1 -> showRuntime()
+            0 -> showWorkspace()
+            1 -> showEditorHome()
+            2 -> showConsole()
             else -> showSettings()
         }
     }
 
-    private fun showScripts() {
-        val header = LinearLayout(this).apply {
+    private fun heading(title: String, subtitle: String? = null) {
+        contentHost.addView(StudioUi.label(this, title, 20f, StudioUi.text, true))
+        if (subtitle != null) {
+            StudioUi.addGap(this, contentHost, 4)
+            contentHost.addView(StudioUi.label(this, subtitle, 11f, StudioUi.muted))
+        }
+        StudioUi.addGap(this, contentHost, 14)
+    }
+
+    private fun showWorkspace() {
+        val top = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
         }
-        header.addView(StudioUi.label(this, "프로젝트", 19f, StudioUi.text, true),
+        val titleBlock = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        titleBlock.addView(StudioUi.label(this, "Workspace", 20f, StudioUi.text, true))
+        titleBlock.addView(StudioUi.label(this, "LOCAL PROJECTS", 9f, StudioUi.muted, true))
+        top.addView(titleBlock, LinearLayout.LayoutParams(0, -2, 1f))
+        top.addView(StudioUi.action(this, "+ New Script", true) { openEditor(createNew = true) })
+        contentHost.addView(top)
+        StudioUi.addGap(this, contentHost, 16)
+
+        val actions = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        actions.addView(StudioUi.action(this, "Open Editor") { selectedTab = 1; renderTab() },
             LinearLayout.LayoutParams(0, -2, 1f))
-        header.addView(StudioUi.action(this, "＋ 추가", true) { openEditor(createNew = true) })
-        contentHost.addView(header)
+        StudioUi.addRowGap(this, actions, 8)
+        actions.addView(StudioUi.action(this, "View Console") { selectedTab = 2; renderTab() },
+            LinearLayout.LayoutParams(0, -2, 1f))
+        contentHost.addView(actions)
+        StudioUi.addGap(this, contentHost, 20)
 
         val documents = repository.list()
+        contentHost.addView(StudioUi.label(this, "RECENT SCRIPTS", 10f, StudioUi.muted, true))
         StudioUi.addGap(this, contentHost, 8)
-        contentHost.addView(StudioUi.label(this, "저장된 프로젝트 ${documents.size}개", 11f, StudioUi.muted))
-
         val scroll = ScrollView(this).apply { isFillViewport = true; clipToPadding = false }
         val list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         scroll.addView(list)
         if (documents.isEmpty()) {
-            val empty = StudioUi.panel(this, 18).apply { gravity = Gravity.CENTER }
-            StudioUi.addGap(this, empty, 14)
-            empty.addView(StudioUi.label(this, "저장된 스크립트가 없습니다.", 15f, StudioUi.text, true))
-            StudioUi.addGap(this, empty, 7)
-            empty.addView(StudioUi.label(this, "＋ 추가를 눌러 첫 자동화를 만들어 보세요.", 12f, StudioUi.muted))
-            StudioUi.addGap(this, empty, 14)
-            list.addView(empty, StudioUi.margin(this, top = 14))
+            val empty = StudioUi.panel(this, 18)
+            empty.addView(StudioUi.label(this, "No scripts yet", 14f, StudioUi.text, true))
+            StudioUi.addGap(this, empty, 5)
+            empty.addView(StudioUi.label(this, "Create a script to start building an automation.", 11f, StudioUi.muted))
+            list.addView(empty, StudioUi.margin(this, top = 4))
         } else {
-            documents.forEachIndexed { index, document ->
+            documents.forEach { document ->
                 val row = LinearLayout(this).apply {
                     orientation = LinearLayout.HORIZONTAL
                     gravity = Gravity.CENTER_VERTICAL
                     setPadding(StudioUi.dp(this@MainActivity, 12), StudioUi.dp(this@MainActivity, 13),
-                        StudioUi.dp(this@MainActivity, 10), StudioUi.dp(this@MainActivity, 13))
-                    background = StudioUi.shape(this@MainActivity, StudioUi.surfaceRaised, 12, StudioUi.border)
+                        StudioUi.dp(this@MainActivity, 12), StudioUi.dp(this@MainActivity, 13))
+                    background = StudioUi.shape(this@MainActivity, StudioUi.surface, 9, StudioUi.border)
                     isClickable = true
                     isFocusable = true
                     setOnClickListener { openEditor(document.id, document.language.name, document.name) }
                 }
-                val fileIcon = StudioUi.label(this, document.language.fileExtension.uppercase(), 10f, StudioUi.cyan, true).apply {
-                    gravity = Gravity.CENTER
-                    background = StudioUi.shape(this@MainActivity, StudioUi.surfaceRaised, 8)
-                    setPadding(StudioUi.dp(this@MainActivity, 8), StudioUi.dp(this@MainActivity, 10),
-                        StudioUi.dp(this@MainActivity, 8), StudioUi.dp(this@MainActivity, 10))
-                }
-                row.addView(fileIcon)
-                val details = LinearLayout(this).apply {
+                row.addView(StudioUi.fileGlyph(this, document.language.fileExtension))
+                val detail = LinearLayout(this).apply {
                     orientation = LinearLayout.VERTICAL
-                    setPadding(StudioUi.dp(this@MainActivity, 12), 0, 0, 0)
+                    setPadding(StudioUi.dp(this@MainActivity, 11), 0, 0, 0)
                 }
-                details.addView(StudioUi.label(this, document.name, 14f, StudioUi.text, true))
-                StudioUi.addGap(this, details, 4)
-                details.addView(StudioUi.label(
-                    this, "문법 ${document.language.displayName} [ ${document.language.fileExtension.uppercase()} ]",
-                    11f, StudioUi.muted
-                ))
-                row.addView(details, LinearLayout.LayoutParams(0, -2, 1f))
-                row.addView(StudioUi.label(this, "›", 23f, StudioUi.muted))
-                list.addView(row, StudioUi.margin(this, top = 5, bottom = 5))
-                if (index < documents.lastIndex) {
-                    list.addView(View(this).apply { setBackgroundColor(StudioUi.border) },
-                        LinearLayout.LayoutParams(-1, StudioUi.dp(this, 1)))
-                }
+                detail.addView(StudioUi.label(this, document.name, 13f, StudioUi.text, true))
+                StudioUi.addGap(this, detail, 4)
+                detail.addView(StudioUi.label(this,
+                    "${document.language.displayName}  ·  .${document.language.fileExtension}  ·  ${StudioUi.relativeTime(document.updatedAt)}",
+                    10f, StudioUi.muted))
+                row.addView(detail, LinearLayout.LayoutParams(0, -2, 1f))
+                row.addView(StudioUi.label(this, "›", 20f, StudioUi.muted))
+                list.addView(row, StudioUi.margin(this, bottom = 7))
             }
         }
         contentHost.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
     }
 
-    private fun showRuntime() {
-        contentHost.addView(StudioUi.label(this, "실행 환경", 19f, StudioUi.text, true))
-        StudioUi.addGap(this, contentHost, 5)
-        contentHost.addView(StudioUi.label(this, "현재 기기에서 실행할 수 있는 스크립트 엔진", 12f, StudioUi.muted))
-        StudioUi.addGap(this, contentHost, 14)
-        runtimeRow("JavaScript", "Rhino 1.7.15", "실행 가능", StudioUi.green)
-        runtimeRow("Python", "CPython 3.13 · Chaquopy", "실행 가능", StudioUi.green)
-        StudioUi.addGap(this, contentHost, 18)
-        contentHost.addView(StudioUi.label(this, "파일 형식", 15f, StudioUi.text, true))
-        StudioUi.addGap(this, contentHost, 7)
-        val panel = StudioUi.panel(this, 14)
-        panel.addView(StudioUi.label(this,
-            "JS · PY · TS · KT · JAVA · LUA · C · C++ · C# · GO · RUST · PHP · RUBY · DART · SQL · HTML · CSS",
-            12f, StudioUi.muted))
-        StudioUi.addGap(this, panel, 8)
-        panel.addView(StudioUi.label(this, "JavaScript와 Python 외 형식은 현재 편집·저장만 지원합니다.", 11f, StudioUi.amber))
-        contentHost.addView(panel)
-        StudioUi.addGap(this, contentHost, 18)
-        val info = StudioUi.panel(this, 14)
-        info.addView(StudioUi.label(this, "자동화 우선 구조", 14f, StudioUi.text, true))
-        StudioUi.addGap(this, info, 5)
-        info.addView(StudioUi.label(this,
-            "AI 답장 없이도 로컬 스크립트를 작성하고 실행할 수 있습니다. 이벤트·타이머·메시징 API는 단계적으로 연결합니다.",
-            12f, StudioUi.muted))
-        contentHost.addView(info)
+    private fun showEditorHome() {
+        heading("Editor", "CREATE OR OPEN A LOCAL SCRIPT")
+        val create = StudioUi.panel(this, 14)
+        create.addView(StudioUi.label(this, "New script", 14f, StudioUi.text, true))
+        StudioUi.addGap(this, create, 5)
+        create.addView(StudioUi.label(this, "Choose a language and start with a blank file or a small starter template.", 11f, StudioUi.muted))
+        StudioUi.addGap(this, create, 12)
+        create.addView(StudioUi.action(this, "+ Create Script", true) { openEditor(createNew = true) })
+        contentHost.addView(create)
+        StudioUi.addGap(this, contentHost, 12)
+        contentHost.addView(StudioUi.action(this, "Browse saved scripts") {
+            val docs = repository.list()
+            if (docs.isEmpty()) {
+                StudioConsole.warn("No saved scripts to open")
+                android.widget.Toast.makeText(this, "저장된 스크립트가 없습니다.", android.widget.Toast.LENGTH_SHORT).show()
+            } else {
+                val labels = docs.map { "${it.name}  ·  ${it.language.displayName}" }.toTypedArray()
+                android.app.AlertDialog.Builder(this).setTitle("Open script").setItems(labels) { _, which ->
+                    val d = docs[which]
+                    openEditor(d.id, d.language.name, d.name)
+                }.setNegativeButton("Cancel", null).show()
+            }
+        })
     }
 
-    private fun runtimeRow(name: String, engine: String, status: String, color: Int) {
-        val row = LinearLayout(this).apply {
+    private fun showConsole() {
+        val header = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(StudioUi.dp(this@MainActivity, 13), StudioUi.dp(this@MainActivity, 13),
-                StudioUi.dp(this@MainActivity, 13), StudioUi.dp(this@MainActivity, 13))
-            background = StudioUi.shape(this@MainActivity, StudioUi.surface, 12, StudioUi.border)
         }
-        val textBlock = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        textBlock.addView(StudioUi.label(this, name, 14f, StudioUi.text, true))
-        StudioUi.addGap(this, textBlock, 4)
-        textBlock.addView(StudioUi.label(this, engine, 11f, StudioUi.muted))
-        row.addView(textBlock, LinearLayout.LayoutParams(0, -2, 1f))
-        row.addView(StudioUi.chip(this, status, color))
-        contentHost.addView(row, StudioUi.margin(this, bottom = 8))
+        val titles = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        titles.addView(StudioUi.label(this, "Console", 20f, StudioUi.text, true))
+        titles.addView(StudioUi.label(this, "SESSION OUTPUT", 9f, StudioUi.muted, true))
+        header.addView(titles, LinearLayout.LayoutParams(0, -2, 1f))
+        header.addView(StudioUi.action(this, "Clear") { StudioConsole.clear(); renderTab() })
+        contentHost.addView(header)
+        StudioUi.addGap(this, contentHost, 12)
+
+        val filters = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        filters.addView(StudioUi.chip(this, "ALL", StudioUi.accent))
+        StudioUi.addRowGap(this, filters, 7)
+        filters.addView(StudioUi.chip(this, "WARN", StudioUi.amber))
+        StudioUi.addRowGap(this, filters, 7)
+        filters.addView(StudioUi.chip(this, "ERR", StudioUi.red))
+        contentHost.addView(filters)
+        StudioUi.addGap(this, contentHost, 10)
+
+        val terminal = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(StudioUi.dp(this@MainActivity, 12), StudioUi.dp(this@MainActivity, 12),
+                StudioUi.dp(this@MainActivity, 12), StudioUi.dp(this@MainActivity, 12))
+            background = StudioUi.shape(this@MainActivity, StudioUi.terminal, 5)
+        }
+        val scroll = ScrollView(this).apply { isFillViewport = true }
+        val lines = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        val entries = StudioConsole.snapshot()
+        if (entries.isEmpty()) {
+            lines.addView(StudioUi.label(this, "No console output in this session.", 11f, StudioUi.consoleText))
+            lines.addView(StudioUi.label(this, "Run a script or call Bot.log() to send output here.", 10f, StudioUi.consoleMuted))
+        } else {
+            entries.forEach { entry ->
+                val color = when (entry.level) {
+                    "ERR" -> StudioUi.red
+                    "WARN" -> StudioUi.amber
+                    else -> StudioUi.consoleText
+                }
+                lines.addView(StudioUi.label(this,
+                    "${entry.timestamp}  ${entry.level.padEnd(4)}  ${entry.message}",
+                    10f, color))
+                StudioUi.addGap(this, lines, 5)
+            }
+        }
+        scroll.addView(lines)
+        terminal.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
+        contentHost.addView(terminal, LinearLayout.LayoutParams(-1, 0, 1f))
+        StudioUi.addGap(this, contentHost, 8)
+        contentHost.addView(StudioUi.label(this, "SESSION BUFFER  ·  ${entries.size} ENTRIES", 9f, StudioUi.muted, true))
     }
 
     private fun showSettings() {
-        contentHost.addView(StudioUi.label(this, "설정", 19f, StudioUi.text, true))
-        StudioUi.addGap(this, contentHost, 14)
-        val permissionPanel = StudioUi.panel(this, 14)
-        permissionPanel.addView(StudioUi.label(this, "알림 접근 권한", 14f, StudioUi.text, true))
-        StudioUi.addGap(this, permissionPanel, 6)
+        heading("Settings", "DEVICE AND WORKSPACE")
+        val permission = StudioUi.panel(this, 14)
+        permission.addView(StudioUi.label(this, "Notification access", 14f, StudioUi.text, true))
+        StudioUi.addGap(this, permission, 6)
         val enabled = hasNotificationAccess()
-        permissionPanel.addView(StudioUi.label(this,
-            if (enabled) "허용됨 · 알림 이벤트 연동에 사용할 수 있습니다."
-            else "현재 꺼져 있습니다. 알림 이벤트를 사용할 때만 허용하세요.",
-            12f, if (enabled) StudioUi.green else StudioUi.muted))
-        StudioUi.addGap(this, permissionPanel, 10)
-        permissionPanel.addView(StudioUi.action(this, "알림 접근 설정 열기") {
+        permission.addView(StudioUi.label(this,
+            if (enabled) "Enabled · available to notification event integrations."
+            else "Disabled · only needed when using notification event integrations.",
+            11f, if (enabled) StudioUi.green else StudioUi.muted))
+        StudioUi.addGap(this, permission, 10)
+        permission.addView(StudioUi.action(this, "Open Android permission settings") {
             startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
         })
-        contentHost.addView(permissionPanel)
-
+        contentHost.addView(permission)
         StudioUi.addGap(this, contentHost, 10)
-        val about = StudioUi.panel(this, 14)
-        about.addView(StudioUi.label(this, "STUDIO", 14f, StudioUi.text, true))
-        StudioUi.addGap(this, about, 4)
-        about.addView(StudioUi.label(this, "Developer-first bot automation workspace", 11f, StudioUi.muted))
-        contentHost.addView(about)
+        val info = StudioUi.panel(this, 14)
+        info.addView(StudioUi.label(this, "STUDIO", 14f, StudioUi.text, true))
+        StudioUi.addGap(this, info, 5)
+        info.addView(StudioUi.label(this, "Developer-first automation workspace. AI provider credentials are not configured in this client UI.", 11f, StudioUi.muted))
+        contentHost.addView(info)
     }
 
     private fun openEditor(id: String? = null, language: String? = null, name: String? = null, createNew: Boolean = false) {
-        val editorIntent = Intent(this, ScriptStudioActivity::class.java)
+        val target = Intent(this, ScriptStudioActivity::class.java)
         if (id != null) {
-            editorIntent.putExtra("script_id", id)
-            editorIntent.putExtra("script_language", language)
-            editorIntent.putExtra("script_name", name)
+            target.putExtra("script_id", id)
+            target.putExtra("script_language", language)
+            target.putExtra("script_name", name)
         }
-        if (createNew) editorIntent.putExtra("create_new", true)
-        startActivity(editorIntent)
+        if (createNew) target.putExtra("create_new", true)
+        startActivity(target)
     }
 
     private fun hasNotificationAccess(): Boolean {
