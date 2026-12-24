@@ -136,7 +136,8 @@ class MainActivity : Activity() {
         titleBlock.addView(StudioUi.label(this, "Workspace", 23f, StudioUi.text, true))
         titleBlock.addView(StudioUi.label(this, "기기에 저장된 스크립트", 12f, StudioUi.muted))
         top.addView(titleBlock, LinearLayout.LayoutParams(0, -2, 1f))
-        top.addView(StudioUi.action(this, "+ 새 스크립트", true) { openEditor(createNew = true) })
+        top.addView(StudioUi.action(this, "+ 새 스크립트", true) { openEditor(createNew = true) },
+            LinearLayout.LayoutParams(StudioUi.dp(this, 98), StudioUi.dp(this, 46)))
         contentHost.addView(top)
         StudioUi.addGap(this, contentHost, 16)
 
@@ -191,8 +192,8 @@ class MainActivity : Activity() {
                 applyWorkspaceFilter()
             }
             chip.tag = key
-            chip.textSize = 11f
-            chip.minHeight = StudioUi.dp(this, 38)
+            chip.textSize = 12f
+            chip.minHeight = StudioUi.dp(this, 36)
             if (key == activeFilter) {
                 chip.background = StudioUi.shape(this, StudioUi.selectedSurface, 7, StudioUi.accent)
                 chip.setTextColor(StudioUi.accent)
@@ -225,13 +226,13 @@ class MainActivity : Activity() {
         val listHost = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         contentHost.addView(listHost)
         if (documents.isEmpty()) {
-            val empty = StudioUi.panel(this, 20)
-            empty.gravity = Gravity.CENTER
+            val empty = StudioUi.panel(this, 18)
             empty.addView(StudioUi.label(this, "아직 스크립트가 없어.", 15f, StudioUi.text, true))
             StudioUi.addGap(this, empty, 7)
             empty.addView(StudioUi.label(this, "새 스크립트를 만들고 바로 실행해 봐.", 12f, StudioUi.muted))
             StudioUi.addGap(this, empty, 15)
-            empty.addView(StudioUi.action(this, "첫 스크립트 만들기", true) { openEditor(createNew = true) })
+            empty.addView(StudioUi.action(this, "첫 스크립트 만들기", true) { openEditor(createNew = true) },
+                LinearLayout.LayoutParams(-1, StudioUi.dp(this, 46)))
             listHost.addView(empty)
         } else {
             documents.forEach { document ->
