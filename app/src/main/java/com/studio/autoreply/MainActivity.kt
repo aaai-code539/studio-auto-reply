@@ -14,6 +14,8 @@ import android.text.TextWatcher
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
+import java.io.PrintWriter
+import java.io.StringWriter
 
 /** Mobile-first developer workspace. */
 class MainActivity : Activity() {
@@ -24,27 +26,55 @@ class MainActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        repository = ScriptRepository(this)
-        if (StudioPrefs.autoReply(this)) StudioPrefs.setAutoReply(this, false)
-        window.statusBarColor = StudioUi.background
-        window.navigationBarColor = StudioUi.background
-        if (android.os.Build.VERSION.SDK_INT >= 29) {
-            window.isNavigationBarContrastEnforced = false
+        try {
+            repository = ScriptRepository(this)
+            if (StudioPrefs.autoReply(this)) StudioPrefs.setAutoReply(this, false)
+            window.statusBarColor = StudioUi.background
+            window.navigationBarColor = StudioUi.background
+            if (android.os.Build.VERSION.SDK_INT >= 29) {
+                window.isNavigationBarContrastEnforced = false
+            }
+            if (android.os.Build.VERSION.SDK_INT >= 30) {
+                val lightBars = android.view.WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS or
+                    android.view.WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS
+                window.insetsController?.setSystemBarsAppearance(lightBars, lightBars)
+            } else {
+                @Suppress("DEPRECATION")
+                window.decorView.systemUiVisibility =
+                    View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR or View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR
+            }
+            buildShell()
+            renderTab()
+            StudioConsole.info("STUDIO workspace opened")
+        } catch (error: Throwable) {
+            showStartupError(error)
         }
-        if (android.os.Build.VERSION.SDK_INT >= 30) {
-            val lightBars = android.view.WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS or
-                android.view.WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS
-            window.insetsController?.setSystemBarsAppearance(lightBars, lightBars)
-        } else {
-            @Suppress("DEPRECATION")
-            window.decorView.systemUiVisibility =
-                View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR or View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR
-        }
-        buildShell()
-        renderTab()
-        StudioConsole.info("STUDIO workspace opened")
     }
 
+    private fun showStartupError(error: Throwable) {
+        val writer = StringWriter()
+        error.printStackTrace(PrintWriter(writer))
+        val details = writer.toString()
+        try {
+            openFileOutput("startup-crash.txt", MODE_PRIVATE).use {
+                it.write(details.toByteArray(Charsets.UTF_8))
+            }
+        } catch (_: Throwable) {
+        }
+        val message = TextView(this).apply {
+            text = "STUDIO 시작 중 오류가 발생했어.\n\n" + error.javaClass.simpleName + ": " +
+                (error.message ?: "메시지 없음") + "\n\n아래 오류 내용을 개발자에게 전달해 줘.\n\n" + details
+            textSize = 12f
+            setTextColor(0xFF111827.toInt())
+            setPadding(32, 32, 32, 32)
+            typeface = android.graphics.Typeface.MONOSPACE
+        }
+        val scroll = ScrollView(this).apply {
+            setBackgroundColor(0xFFFFFFFF.toInt())
+            addView(message)
+        }
+        setContentView(scroll)
+    }
     override fun onResume() {
         super.onResume()
         if (::contentHost.isInitialized) renderTab()
