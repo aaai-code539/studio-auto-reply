@@ -7,6 +7,7 @@ import android.os.Bundle
 import android.provider.Settings
 import android.view.Gravity
 import android.view.View
+import android.view.WindowInsets
 import android.widget.EditText
 import android.text.Editable
 import android.text.TextWatcher
@@ -26,9 +27,19 @@ class MainActivity : Activity() {
         repository = ScriptRepository(this)
         if (StudioPrefs.autoReply(this)) StudioPrefs.setAutoReply(this, false)
         window.statusBarColor = StudioUi.background
-        window.navigationBarColor = StudioUi.surface
-        @Suppress("DEPRECATION")
-        window.decorView.systemUiVisibility = View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR or View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR
+        window.navigationBarColor = StudioUi.background
+        if (android.os.Build.VERSION.SDK_INT >= 29) {
+            window.isNavigationBarContrastEnforced = false
+        }
+        if (android.os.Build.VERSION.SDK_INT >= 30) {
+            val lightBars = android.view.WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS or
+                android.view.WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS
+            window.insetsController?.setSystemBarsAppearance(lightBars, lightBars)
+        } else {
+            @Suppress("DEPRECATION")
+            window.decorView.systemUiVisibility =
+                View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR or View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR
+        }
         buildShell()
         renderTab()
         StudioConsole.info("STUDIO workspace opened")
@@ -43,6 +54,13 @@ class MainActivity : Activity() {
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setBackgroundColor(StudioUi.background)
+            if (android.os.Build.VERSION.SDK_INT >= 35) {
+                setOnApplyWindowInsetsListener { view, insets ->
+                    val bars = insets.getInsets(WindowInsets.Type.systemBars())
+                    view.setPadding(0, bars.top, 0, bars.bottom)
+                    insets
+                }
+            }
         }
         val toolbar = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -137,7 +155,7 @@ class MainActivity : Activity() {
         titleBlock.addView(StudioUi.label(this, "기기에 저장된 스크립트", 12f, StudioUi.muted))
         top.addView(titleBlock, LinearLayout.LayoutParams(0, -2, 1f))
         top.addView(StudioUi.action(this, "+ 새 스크립트", true) { openEditor(createNew = true) },
-            LinearLayout.LayoutParams(StudioUi.dp(this, 98), StudioUi.dp(this, 46)))
+            LinearLayout.LayoutParams(StudioUi.dp(this, 116), StudioUi.dp(this, 46)))
         contentHost.addView(top)
         StudioUi.addGap(this, contentHost, 16)
 
