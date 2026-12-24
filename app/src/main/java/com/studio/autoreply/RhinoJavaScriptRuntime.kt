@@ -1,15 +1,15 @@
 package com.studio.autoreply
 
 import org.mozilla.javascript.BaseFunction
+import org.mozilla.javascript.ClassShutter
 import org.mozilla.javascript.Context
+import org.mozilla.javascript.ContextFactory
 import org.mozilla.javascript.Scriptable
 import org.mozilla.javascript.ScriptableObject
 import java.util.concurrent.atomic.AtomicBoolean
 
-/** JavaScript ES6-capable runtime using Rhino in interpreted mode for Android compatibility. */
-class RhinoJavaScriptRuntime(
-    private val apiFactory: () -> StudioBotApi
-) : ScriptRuntime {
+/** JavaScript runtime using Rhino interpreted mode for Android compatibility. */
+class RhinoJavaScriptRuntime : ScriptRuntime {
     override val language = ScriptLanguage.JAVASCRIPT
 
     override fun execute(
@@ -18,57 +18,53 @@ class RhinoJavaScriptRuntime(
         cancelled: AtomicBoolean
     ): ScriptExecutionResult {
         val started = System.nanoTime()
-        val context = Context.enter()
-        return try {
-            context.optimizationLevel = -1
-            context.instructionObserverThreshold = 10_000
-            context.setClassShutter { false }
-            context.setInstructionObserver {
+        val factory = object : ContextFactory() {
+            override fun observeInstructionCount(cx: Context, instructionCount: Int) {
                 if (cancelled.get()) throw ScriptCancelledException()
                 val elapsed = (System.nanoTime() - started) / 1_000_000L
                 if (elapsed > request.timeoutMillis) throw ScriptTimeoutException()
             }
-
-            val scope = context.initSafeStandardObjects()
-            installApi(context, scope, api)
-            val result = context.evaluateString(
-                scope,
-                request.source,
-                request.scriptId,
-                1,
-                null
-            )
-            ScriptExecutionResult(
-                success = true,
-                output = Context.toString(result).take(MAX_OUTPUT_CHARS),
-                durationMillis = (System.nanoTime() - started) / 1_000_000L
-            )
+        }
+        return try {
+            factory.call { context ->
+                context.optimizationLevel = -1
+                context.instructionObserverThreshold = 10_000
+                context.setClassShutter(ClassShutter { false })
+                val scope = context.initSafeStandardObjects()
+                installApi(context, scope, api)
+                val result = context.evaluateString(
+                    scope, request.source, request.scriptId, 1, null
+                )
+                ScriptExecutionResult(
+                    success = true,
+                    output = Context.toString(result).take(MAX_OUTPUT_CHARS),
+                    durationMillis = (System.nanoTime() - started) / 1_000_000L
+                )
+            }
         } catch (error: Throwable) {
             ScriptExecutionResult(
                 success = false,
                 error = (error.message ?: error.javaClass.simpleName).take(MAX_OUTPUT_CHARS),
                 durationMillis = (System.nanoTime() - started) / 1_000_000L
             )
-        } finally {
-            Context.exit()
         }
     }
 
     private fun installApi(context: Context, scope: Scriptable, api: StudioBotApi) {
         val bot = context.newObject(scope)
-        bot.put("log", bot, function(scope) { args ->
-            api.log(args.getOrNull(0)?.let(Context::toString).orEmpty())
+        ScriptableObject.putProperty(bot, "log", function(scope) { args ->
+            api.log(args.getOrNull(0)?.let { Context.toString(it) }.orEmpty())
             org.mozilla.javascript.Undefined.instance
         })
-        bot.put("getValue", bot, function(scope) { args ->
-            api.getValue(args.getOrNull(0)?.let(Context::toString).orEmpty())
+        ScriptableObject.putProperty(bot, "getValue", function(scope) { args ->
+            api.getValue(args.getOrNull(0)?.let { Context.toString(it) }.orEmpty())
                 ?.let { Context.javaToJS(it, scope) }
                 ?: org.mozilla.javascript.Undefined.instance
         })
-        bot.put("putValue", bot, function(scope) { args ->
+        ScriptableObject.putProperty(bot, "putValue", function(scope) { args ->
             api.putValue(
-                args.getOrNull(0)?.let(Context::toString).orEmpty(),
-                args.getOrNull(1)?.let(Context::toString).orEmpty()
+                args.getOrNull(0)?.let { Context.toString(it) }.orEmpty(),
+                args.getOrNull(1)?.let { Context.toString(it) }.orEmpty()
             )
             org.mozilla.javascript.Undefined.instance
         })
