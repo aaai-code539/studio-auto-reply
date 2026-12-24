@@ -29,7 +29,7 @@ class ScriptStudioActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         repository = ScriptRepository(this)
-        window.statusBarColor = StudioUi.background
+        window.statusBarColor = StudioUi.surface
         window.navigationBarColor = StudioUi.background
         buildUi()
         openFromIntent()
@@ -55,8 +55,8 @@ class ScriptStudioActivity : Activity() {
             gravity = Gravity.CENTER
             setPadding(StudioUi.dp(this@ScriptStudioActivity, 10), 0, StudioUi.dp(this@ScriptStudioActivity, 10), 0)
         }
-        title.addView(StudioUi.label(this, "SCRIPT STUDIO", 15f, StudioUi.text, true))
-        title.addView(StudioUi.label(this, "LOCAL CODE WORKSPACE", 9f, StudioUi.muted, true))
+        title.addView(StudioUi.label(this, "Studio Coding App", 15f, StudioUi.text, true))
+        title.addView(StudioUi.label(this, "SCRIPT EDITOR", 9f, StudioUi.muted, true))
         top.addView(title, LinearLayout.LayoutParams(0, -2, 1f))
         top.addView(StudioUi.action(this, "파일") { showFiles() })
         root.addView(top)
@@ -68,8 +68,8 @@ class ScriptStudioActivity : Activity() {
             gravity = Gravity.CENTER_VERTICAL
         }
         val fileLabels = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        nameView = StudioUi.label(this, "새 스크립트를 만들거나 파일을 여세요", 16f, StudioUi.text, true)
-        languageView = StudioUi.label(this, "언어 미선택", 11f, StudioUi.muted)
+        nameView = StudioUi.label(this, "· 제목", 15f, StudioUi.text, true)
+        languageView = StudioUi.label(this, "· JavaScript [ JS ]", 11f, StudioUi.muted)
         fileLabels.addView(nameView)
         StudioUi.addGap(this, fileLabels, 5)
         fileLabels.addView(languageView)
@@ -83,22 +83,22 @@ class ScriptStudioActivity : Activity() {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
         }
-        editorHeader.addView(StudioUi.label(this, "코드 편집", 13f, StudioUi.muted, true),
+        editorHeader.addView(StudioUi.label(this, "코드", 13f, StudioUi.text, true),
             LinearLayout.LayoutParams(0, -2, 1f))
-        editorHeader.addView(StudioUi.label(this, "UTF-8  ·  MONOSPACE", 9f, StudioUi.muted))
+        editorHeader.addView(StudioUi.label(this, "TERMUX STYLE  ·  UTF-8", 9f, StudioUi.muted))
         root.addView(editorHeader)
         StudioUi.addGap(this, root, 7)
 
         editor = EditText(this).apply {
             gravity = Gravity.TOP or Gravity.START
-            typeface = android.graphics.Typeface.MONOSPACE
+            typeface = StudioUi.mono()
             textSize = 14f
-            setTextColor(StudioUi.text)
-            setHintTextColor(StudioUi.muted)
+            setTextColor(Color.WHITE)
+            setHintTextColor(0xFF888888.toInt())
             hint = "// 스크립트 코드를 입력하세요"
             setPadding(StudioUi.dp(this@ScriptStudioActivity, 15), StudioUi.dp(this@ScriptStudioActivity, 15),
                 StudioUi.dp(this@ScriptStudioActivity, 15), StudioUi.dp(this@ScriptStudioActivity, 15))
-            background = StudioUi.shape(this@ScriptStudioActivity, 0xFF0E1524.toInt(), 16, StudioUi.border)
+            background = StudioUi.shape(this@ScriptStudioActivity, StudioUi.terminal, 3, StudioUi.terminal)
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE or
                 InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
             setHorizontallyScrolling(true)
@@ -120,9 +120,9 @@ class ScriptStudioActivity : Activity() {
         StudioUi.addGap(this, root, 7)
 
         val console = StudioUi.panel(this, 12)
-        console.background = StudioUi.shape(this, 0xFF080D17.toInt(), 14, StudioUi.border)
-        output = StudioUi.label(this, "실행 결과가 여기에 표시됩니다.", 11f, StudioUi.muted)
-        output.typeface = android.graphics.Typeface.MONOSPACE
+        console.background = StudioUi.shape(this, StudioUi.terminal, 3, StudioUi.terminal)
+        output = StudioUi.label(this, "로그: 아직 없음", 11f, 0xFFDDDDDD.toInt())
+        output.typeface = StudioUi.mono()
         output.maxLines = 6
         console.addView(output)
         root.addView(console, LinearLayout.LayoutParams(
