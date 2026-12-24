@@ -1,6 +1,7 @@
 package com.studio.autoreply
 
 import android.app.Activity
+import android.app.AlertDialog
 import android.content.ComponentName
 import android.content.Intent
 import android.os.Bundle
@@ -96,10 +97,22 @@ class MainActivity : Activity() {
         }
         content.addView(benchmarkStatus)
 
+        content.addView(section("개인정보 및 데이터 전송"))
+        content.addView(TextView(this).apply {
+            text = "STUDIO는 별도 회원 계정이나 중앙 대화 저장 서버를 사용하지 않습니다. API 설정과 암호화된 API 키는 이 앱이 설치된 기기의 앱 전용 저장공간에 보관됩니다. 자동 답장을 사용하면 알림에서 확인한 상대 표시 이름과 메시지 내용이 선택한 Groq 또는 NVIDIA API로 전송됩니다. 해당 공급자의 데이터 처리 정책이 적용되며 API 사용 요금이 발생할 수 있습니다."
+            textSize = 13f
+        })
+        content.addView(button("AI 데이터 전송 동의 철회") {
+            StudioPrefs.setAutoReply(this, false)
+            StudioPrefs.setDataTransferConsent(this, false)
+            refreshStatus()
+            Toast.makeText(this, "자동 답장을 끄고 AI 데이터 전송 동의를 철회했습니다.", Toast.LENGTH_LONG).show()
+        })
+
         content.addView(TextView(this).apply {
             text = "\n기본값\nGroq: openai/gpt-oss-120b\nNVIDIA: nvidia/nemotron-3-ultra-550b-a55b\n\n" +
                 "카카오톡 알림에 답장 액션이 포함된 경우에만 동작합니다. 자동 답장을 켜기 전에 " +
-                "알림 접근 권한을 허용하고, API 공급자·모델·키를 설정하세요. API 키는 기기 내에서 암호화해 보관합니다."
+                "알림 접근 권한을 허용하고, AI 공급자·모델·키를 설정하세요. API 키는 기기 내에서 암호화해 보관합니다."
             textSize = 13f
         })
 
@@ -214,7 +227,7 @@ class MainActivity : Activity() {
                     val p95 = sorted[((sorted.size * 95 + 99) / 100 - 1).coerceIn(0, sorted.lastIndex)]
                     benchmarkStatus.text =
                         "공급자: $selected · 모델: $selectedModel\n" +
-                        "측정: 3회 성공\n평균: ${average}ms\n중앙값: ${median}ms\nP95(3회 표본): ${p95}ms"
+                            "측정: 3회 성공\n평균: ${average}ms\n중앙값: ${median}ms\nP95(3회 표본): ${p95}ms"
                 }
             }
         }
@@ -222,17 +235,45 @@ class MainActivity : Activity() {
 
     private fun toggleAutoReply() {
         val enabled = !StudioPrefs.autoReply(this)
-        if (enabled && !hasNotificationAccess()) {
+        if (!enabled) {
+            StudioPrefs.setAutoReply(this, false)
+            refreshStatus()
+            return
+        }
+        if (!hasNotificationAccess()) {
             Toast.makeText(this, "먼저 알림 접근 권한을 허용하세요.", Toast.LENGTH_LONG).show()
             startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
             return
         }
-        if (enabled && SecretStore.read(this).isBlank()) {
+        if (SecretStore.read(this).isBlank()) {
             Toast.makeText(this, "먼저 API 키를 저장하세요.", Toast.LENGTH_LONG).show()
             return
         }
-        StudioPrefs.setAutoReply(this, enabled)
+        if (!StudioPrefs.dataTransferConsent(this)) {
+            showDataTransferConsent()
+            return
+        }
+        StudioPrefs.setAutoReply(this, true)
         refreshStatus()
+    }
+
+    private fun showDataTransferConsent() {
+        AlertDialog.Builder(this)
+            .setTitle("AI 공급자에게 메시지를 전송합니다")
+            .setMessage(
+                "자동 답장을 생성하기 위해 카카오톡 알림에서 확인한 상대 표시 이름과 메시지 내용이 " +
+                    "현재 선택한 AI 공급자(Groq 또는 NVIDIA)의 API로 전송됩니다. " +
+                    "STUDIO는 이 대화 내용을 자체 서버에 저장하지 않지만, 전송된 데이터에는 해당 AI 공급자의 " +
+                    "개인정보 및 데이터 처리 정책이 적용됩니다. API 사용 요금은 해당 API 계정에 청구될 수 있습니다. " +
+                    "동의하지 않으면 자동 답장을 켜지 마세요. 설정 화면의 'AI 데이터 전송 동의 철회'로 언제든 동의를 철회할 수 있습니다."
+            )
+            .setNegativeButton("취소", null)
+            .setPositiveButton("동의하고 자동 답장 켜기") { _, _ ->
+                StudioPrefs.setDataTransferConsent(this, true)
+                StudioPrefs.setAutoReply(this, true)
+                refreshStatus()
+            }
+            .show()
     }
 
     private fun hasNotificationAccess(): Boolean {
@@ -245,7 +286,8 @@ class MainActivity : Activity() {
     private fun refreshStatus() {
         val permission = if (hasNotificationAccess()) "허용됨" else "허용되지 않음"
         val auto = if (StudioPrefs.autoReply(this)) "켜짐" else "꺼짐"
-        status.text = "알림 접근: $permission\n자동 답장: $auto"
+        val consent = if (StudioPrefs.dataTransferConsent(this)) "동의함" else "미동의"
+        status.text = "알림 접근: $permission\n자동 답장: $auto\nAI 데이터 전송: $consent"
         autoReplyButton.text = if (StudioPrefs.autoReply(this)) "자동 답장 끄기" else "자동 답장 켜기"
     }
 
