@@ -101,7 +101,6 @@ class ScriptStudioActivity : Activity() {
                 InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
             setHorizontallyScrolling(true)
             isVerticalScrollBarEnabled = true
-            textCursorDrawable = null
         }
         root.addView(editor, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
 
