@@ -63,11 +63,20 @@ jobs:
         if: steps.signing.outputs.has_signing == 'true'
         run: gradle :app:assembleRelease --stacktrace
 
+      - name: Select exactly one APK
+        shell: bash
+        run: |
+          mkdir -p dist
+          if [[ "${{ steps.signing.outputs.has_signing }}" == "true" ]]; then
+            cp app/build/outputs/apk/release/app-release.apk dist/STUDIO-1.0.2.apk
+          else
+            cp app/build/outputs/apk/debug/app-debug.apk dist/STUDIO-1.0.2-DEBUG.apk
+          fi
+          test "$(find dist -maxdepth 1 -type f -name '*.apk' | wc -l)" -eq 1
+
       - name: Upload single APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: studio-1.0.2-apk
-          path: |
-            app/build/outputs/apk/debug/*.apk
-            app/build/outputs/apk/release/*.apk
+          name: studio-1.0.2-single-apk
+          path: dist/*.apk
           if-no-files-found: error
