@@ -20,4 +20,11 @@ object StudioPrefs {
     fun setAutoReply(context: Context, enabled: Boolean) {
         prefs(context).edit().putBoolean("auto_reply", enabled).apply()
     }
+
+    fun dataTransferConsent(context: Context): Boolean =
+        prefs(context).getBoolean("data_transfer_consent", false)
+
+    fun setDataTransferConsent(context: Context, accepted: Boolean) {
+        prefs(context).edit().putBoolean("data_transfer_consent", accepted).apply()
+    }
 }
