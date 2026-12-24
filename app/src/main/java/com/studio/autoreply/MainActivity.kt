@@ -309,41 +309,90 @@ class MainActivity : Activity() {
             gravity = Gravity.CENTER_VERTICAL
         }
         val titles = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        titles.addView(StudioUi.label(this, "콘솔", 23f, StudioUi.text, true))
-        titles.addView(StudioUi.label(this, "현재 세션의 실행 기록", 12f, StudioUi.muted))
+        titles.addView(StudioUi.label(this, "Console", 23f, StudioUi.text, true))
+        titles.addView(StudioUi.label(this, "현재 세션의 실제 실행 기록", 12f, StudioUi.muted))
         header.addView(titles, LinearLayout.LayoutParams(0, -2, 1f))
-        header.addView(StudioUi.action(this, "지우기") { StudioConsole.clear(); renderTab() })
+        header.addView(StudioUi.action(this, "로그 지우기") { StudioConsole.clear(); renderTab() })
         contentHost.addView(header)
-        StudioUi.addGap(this, contentHost, 16)
+        StudioUi.addGap(this, contentHost, 14)
 
-        val terminal = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(StudioUi.dp(this@MainActivity, 14), StudioUi.dp(this@MainActivity, 14),
-                StudioUi.dp(this@MainActivity, 14), StudioUi.dp(this@MainActivity, 14))
-            background = StudioUi.shape(this@MainActivity, StudioUi.terminal, 12, StudioUi.border)
-        }
         val entries = StudioConsole.snapshot()
+        var selectedLevel = "ALL"
+        val rows = mutableListOf<Pair<View, StudioConsoleEntry>>()
+        val stream = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        fun applyLevel() {
+            rows.forEach { (view, entry) ->
+                view.visibility = if (selectedLevel == "ALL" || entry.level == selectedLevel) View.VISIBLE else View.GONE
+            }
+        }
+        val filters = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        listOf("ALL" to "전체", "INFO" to "INFO", "WARN" to "WARN", "ERR" to "ERROR").forEach { (level, label) ->
+            val chip = StudioUi.action(this, label, level == selectedLevel) {
+                selectedLevel = level
+                for (i in 0 until filters.childCount) {
+                    val child = filters.getChildAt(i)
+                    if (child is TextView) {
+                        child.background = StudioUi.shape(this, StudioUi.surfaceRaised, 7, StudioUi.border)
+                        child.setTextColor(StudioUi.text)
+                    }
+                    if (child.tag == level && child is TextView) {
+                        child.background = StudioUi.shape(this, StudioUi.selectedSurface, 7, StudioUi.accent)
+                        child.setTextColor(StudioUi.accent)
+                    }
+                }
+                applyLevel()
+            }
+            chip.tag = level
+            chip.textSize = 10f
+            chip.minHeight = StudioUi.dp(this, 36)
+            if (level == selectedLevel) {
+                chip.background = StudioUi.shape(this, StudioUi.selectedSurface, 7, StudioUi.accent)
+                chip.setTextColor(StudioUi.accent)
+            }
+            filters.addView(chip, LinearLayout.LayoutParams(0, -2, 1f))
+            if (level != "ERR") StudioUi.addRowGap(this, filters, 5)
+        }
+        contentHost.addView(filters)
+        StudioUi.addGap(this, contentHost, 12)
+
         if (entries.isEmpty()) {
-            terminal.addView(StudioUi.label(this, "출력된 로그가 없어.", 13f, StudioUi.consoleText))
-            StudioUi.addGap(this, terminal, 5)
-            terminal.addView(StudioUi.label(this, "스크립트에서 Bot.log()를 호출하면 여기에 표시돼.", 11f, StudioUi.consoleMuted))
+            val empty = StudioUi.panel(this, 18)
+            empty.addView(StudioUi.label(this, "로그: 아직 없음", 14f, StudioUi.text, true))
+            StudioUi.addGap(this, empty, 5)
+            empty.addView(StudioUi.label(this, "스크립트를 실행하면 실제 출력과 오류가 여기에 표시돼.", 12f, StudioUi.muted))
+            stream.addView(empty)
         } else {
             entries.forEach { entry ->
                 val color = when (entry.level) {
                     "ERR" -> StudioUi.red
                     "WARN" -> StudioUi.amber
-                    else -> StudioUi.consoleText
+                    else -> StudioUi.accent
                 }
-                val line = StudioUi.label(this,
-                    "${entry.timestamp}  ${entry.level.padEnd(4)}  ${entry.message}",
-                    11f, color)
-                line.typeface = StudioUi.mono()
-                terminal.addView(line)
-                StudioUi.addGap(this, terminal, 6)
+                val line = LinearLayout(this).apply {
+                    orientation = LinearLayout.VERTICAL
+                    setPadding(StudioUi.dp(this@MainActivity, 12), StudioUi.dp(this@MainActivity, 10),
+                        StudioUi.dp(this@MainActivity, 12), StudioUi.dp(this@MainActivity, 10))
+                    background = StudioUi.shape(this@MainActivity, StudioUi.surface, 8, StudioUi.border)
+                }
+                val meta = LinearLayout(this).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    gravity = Gravity.CENTER_VERTICAL
+                }
+                meta.addView(StudioUi.chip(this, entry.level, color))
+                meta.addView(StudioUi.label(this, entry.timestamp, 10f, StudioUi.muted),
+                    LinearLayout.LayoutParams(-2, -2).apply { leftMargin = StudioUi.dp(this@MainActivity, 8) })
+                line.addView(meta)
+                StudioUi.addGap(this, line, 7)
+                val message = StudioUi.label(this, entry.message, 12f, StudioUi.text)
+                message.typeface = StudioUi.mono()
+                line.addView(message)
+                stream.addView(line, StudioUi.margin(this, bottom = 7))
+                rows.add(line to entry)
             }
         }
-        contentHost.addView(terminal)
-        StudioUi.addGap(this, contentHost, 10)
+        contentHost.addView(stream)
+        applyLevel()
+        StudioUi.addGap(this, contentHost, 8)
         contentHost.addView(StudioUi.label(this, "세션 기록 · ${entries.size}개", 11f, StudioUi.muted))
     }
 
