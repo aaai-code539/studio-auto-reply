@@ -4,9 +4,9 @@ import android.app.Activity
 import android.app.AlertDialog
 import android.os.Bundle
 import android.text.InputType
+import android.view.Gravity
 import android.view.ViewGroup
 import android.widget.ArrayAdapter
-import android.widget.Button
 import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.ScrollView
@@ -15,111 +15,189 @@ import android.widget.TextView
 import android.widget.Toast
 import java.util.concurrent.Executors
 
-/** First usable script workspace: create, edit, save and run JavaScript files. */
+/** Phone-first code workspace with a dedicated editor, file picker and execution console. */
 class ScriptStudioActivity : Activity() {
     private lateinit var repository: ScriptRepository
-    private lateinit var list: LinearLayout
     private lateinit var editor: EditText
     private lateinit var nameView: TextView
     private lateinit var languageView: TextView
     private lateinit var output: TextView
+    private lateinit var runButton: TextView
     private var current: ScriptDocument? = null
     private val executor = Executors.newSingleThreadExecutor()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         repository = ScriptRepository(this)
+        window.statusBarColor = StudioUi.background
+        window.navigationBarColor = StudioUi.background
         buildUi()
-        refreshList()
+        openFromIntent()
+        if (intent.getBooleanExtra("show_files", false)) showFiles()
+        if (intent.getBooleanExtra("create_new", false)) createScript()
     }
 
     private fun buildUi() {
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(18, 18, 18, 18)
+            setPadding(StudioUi.dp(this@ScriptStudioActivity, 16), StudioUi.dp(this@ScriptStudioActivity, 12),
+                StudioUi.dp(this@ScriptStudioActivity, 16), StudioUi.dp(this@ScriptStudioActivity, 12))
+            setBackgroundColor(StudioUi.background)
         }
-        root.addView(TextView(this).apply {
-            text = "STUDIO Script Studio"
-            textSize = 24f
-        })
-        root.addView(TextView(this).apply {
-            text = "코드 작성 · 저장 · 실행 (JavaScript / Python)"
-            textSize = 13f
-        })
-        root.addView(button("새 스크립트") { createScript() })
-        nameView = TextView(this).apply { text = "선택된 스크립트 없음"; textSize = 16f }
-        root.addView(nameView)
-        languageView = TextView(this).apply { text = "언어: -"; textSize = 13f }
-        root.addView(languageView)
+
+        val top = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        top.addView(StudioUi.action(this, "‹ 홈") { finish() })
+        val title = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER
+            setPadding(StudioUi.dp(this@ScriptStudioActivity, 10), 0, StudioUi.dp(this@ScriptStudioActivity, 10), 0)
+        }
+        title.addView(StudioUi.label(this, "SCRIPT STUDIO", 15f, StudioUi.text, true))
+        title.addView(StudioUi.label(this, "LOCAL CODE WORKSPACE", 9f, StudioUi.muted, true))
+        top.addView(title, LinearLayout.LayoutParams(0, -2, 1f))
+        top.addView(StudioUi.action(this, "파일") { showFiles() })
+        root.addView(top)
+
+        StudioUi.addGap(this, root, 14)
+        val fileCard = StudioUi.panel(this, 13)
+        val fileRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        val fileLabels = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        nameView = StudioUi.label(this, "새 스크립트를 만들거나 파일을 여세요", 16f, StudioUi.text, true)
+        languageView = StudioUi.label(this, "언어 미선택", 11f, StudioUi.muted)
+        fileLabels.addView(nameView)
+        StudioUi.addGap(this, fileLabels, 5)
+        fileLabels.addView(languageView)
+        fileRow.addView(fileLabels, LinearLayout.LayoutParams(0, -2, 1f))
+        fileRow.addView(StudioUi.chip(this, "LOCAL", StudioUi.cyan))
+        fileCard.addView(fileRow)
+        root.addView(fileCard)
+
+        StudioUi.addGap(this, root, 12)
+        val editorHeader = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        editorHeader.addView(StudioUi.label(this, "코드 편집", 13f, StudioUi.muted, true),
+            LinearLayout.LayoutParams(0, -2, 1f))
+        editorHeader.addView(StudioUi.label(this, "UTF-8  ·  MONOSPACE", 9f, StudioUi.muted))
+        root.addView(editorHeader)
+        StudioUi.addGap(this, root, 7)
 
         editor = EditText(this).apply {
-            gravity = android.view.Gravity.TOP or android.view.Gravity.START
+            gravity = Gravity.TOP or Gravity.START
             typeface = android.graphics.Typeface.MONOSPACE
             textSize = 14f
-            minLines = 12
-            inputType = InputType.TYPE_CLASS_TEXT or
-                InputType.TYPE_TEXT_FLAG_MULTI_LINE or
+            setTextColor(StudioUi.text)
+            setHintTextColor(StudioUi.muted)
+            hint = "// 스크립트 코드를 입력하세요"
+            setPadding(StudioUi.dp(this@ScriptStudioActivity, 15), StudioUi.dp(this@ScriptStudioActivity, 15),
+                StudioUi.dp(this@ScriptStudioActivity, 15), StudioUi.dp(this@ScriptStudioActivity, 15))
+            background = StudioUi.shape(this@ScriptStudioActivity, 0xFF0E1524.toInt(), 16, StudioUi.border)
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE or
                 InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
-            setText("// STUDIO JavaScript\nBot.log('Hello, STUDIO');\n")
+            setHorizontallyScrolling(true)
+            isVerticalScrollBarEnabled = true
         }
         root.addView(editor, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f
         ))
-        root.addView(button("저장") { saveCurrent() })
-        root.addView(button("코드 실행") { runCurrent() })
-        output = TextView(this).apply {
-            text = "실행 결과가 여기에 표시됩니다."
-            textSize = 13f
-            setPadding(0, 12, 0, 12)
-        }
-        root.addView(output)
-        root.addView(TextView(this).apply {
-            text = "지원 파일 형식: " + ScriptLanguage.values().joinToString { it.fileExtension }
-            textSize = 11f
-        })
 
-        val scroll = ScrollView(this)
-        list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        list.addView(TextView(this).apply { text = "내 스크립트"; textSize = 18f })
-        scroll.addView(list)
-        root.addView(scroll, LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f
+        StudioUi.addGap(this, root, 12)
+        val consoleHeader = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        consoleHeader.addView(StudioUi.label(this, "실행 콘솔", 13f, StudioUi.text, true),
+            LinearLayout.LayoutParams(0, -2, 1f))
+        consoleHeader.addView(StudioUi.chip(this, "OUTPUT", StudioUi.green))
+        root.addView(consoleHeader)
+        StudioUi.addGap(this, root, 7)
+
+        val console = StudioUi.panel(this, 12)
+        console.background = StudioUi.shape(this, 0xFF080D17.toInt(), 14, StudioUi.border)
+        output = StudioUi.label(this, "실행 결과가 여기에 표시됩니다.", 11f, StudioUi.muted)
+        output.typeface = android.graphics.Typeface.MONOSPACE
+        output.maxLines = 6
+        console.addView(output)
+        root.addView(console, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, StudioUi.dp(this, 112)
         ))
+
+        StudioUi.addGap(this, root, 12)
+        val actions = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+        }
+        actions.addView(StudioUi.action(this, "저장") { saveCurrent() },
+            LinearLayout.LayoutParams(0, -2, 1f))
+        StudioUi.addRowGap(this, actions, 10)
+        runButton = StudioUi.action(this, "▶ 실행", true) { runCurrent() }
+        actions.addView(runButton, LinearLayout.LayoutParams(0, -2, 1f))
+        root.addView(actions)
         setContentView(root)
     }
 
+    private fun openFromIntent() {
+        val id = intent.getStringExtra("script_id") ?: return
+        val languageName = intent.getStringExtra("script_language") ?: return
+        val language = try { ScriptLanguage.valueOf(languageName) } catch (_: Exception) { return }
+        val name = intent.getStringExtra("script_name") ?: id
+        try {
+            current = repository.read(id, language, name)
+            showCurrent()
+        } catch (error: Exception) {
+            toast(error.message ?: "스크립트를 열지 못했습니다.")
+        }
+    }
+
     private fun createScript() {
-        val nameInput = EditText(this).apply { hint = "스크립트 이름" }
+        val nameInput = EditText(this).apply {
+            hint = "예: kakao-notification-helper"
+            setSingleLine(true)
+        }
+        val languages = ScriptLanguage.values()
         val languageSpinner = Spinner(this).apply {
             adapter = ArrayAdapter(
                 this@ScriptStudioActivity,
                 android.R.layout.simple_spinner_dropdown_item,
-                ScriptLanguage.values().map { it.displayName }
+                languages.map {
+                    if (it == ScriptLanguage.JAVASCRIPT || it == ScriptLanguage.PYTHON) {
+                        "${it.displayName}  ·  실행 가능"
+                    } else {
+                        "${it.displayName}  ·  편집 전용"
+                    }
+                }
             )
-            setSelection(ScriptLanguage.values().indexOf(ScriptLanguage.JAVASCRIPT))
+            setSelection(languages.indexOf(ScriptLanguage.JAVASCRIPT))
         }
         val box = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(24, 8, 24, 8)
+            setPadding(StudioUi.dp(this@ScriptStudioActivity, 20), StudioUi.dp(this@ScriptStudioActivity, 8),
+                StudioUi.dp(this@ScriptStudioActivity, 20), 0)
             addView(nameInput)
+            StudioUi.addGap(this@ScriptStudioActivity, this, 8)
             addView(languageSpinner)
         }
         AlertDialog.Builder(this)
-            .setTitle("스크립트 만들기")
+            .setTitle("새 스크립트")
             .setView(box)
             .setNegativeButton("취소", null)
             .setPositiveButton("만들기") { _, _ ->
-                val language = ScriptLanguage.values()[languageSpinner.selectedItemPosition]
+                val language = languages[languageSpinner.selectedItemPosition]
                 val name = nameInput.text.toString().trim().ifBlank { "untitled" }
                 val initial = when (language) {
                     ScriptLanguage.JAVASCRIPT -> "// $name\nBot.log('Hello, STUDIO');\n"
                     ScriptLanguage.PYTHON -> "# $name\nprint('Hello, STUDIO')\nBot.log('Python ready')\n"
-                    else -> "// $name\n# 이 언어의 실행 엔진은 아직 연결되지 않았습니다.\n"
+                    else -> "// $name\n// 현재 이 언어는 파일 편집만 지원합니다.\n"
                 }
                 try {
                     current = repository.create(name, language, initial)
                     showCurrent()
-                    refreshList()
                 } catch (error: Exception) {
                     toast(error.message ?: "스크립트를 만들지 못했습니다.")
                 }
@@ -127,79 +205,113 @@ class ScriptStudioActivity : Activity() {
             .show()
     }
 
-    private fun refreshList() {
-        list.removeViews(1, (list.childCount - 1).coerceAtLeast(0))
-        repository.list().forEach { item ->
-            list.addView(button("${item.name}  ·  ${item.language.displayName}") {
-                try {
-                    current = repository.read(item.id, item.language, item.name)
-                    showCurrent()
-                } catch (error: Exception) {
-                    toast(error.message ?: "스크립트를 열지 못했습니다.")
-                }
-            })
+    private fun showFiles() {
+        val documents = repository.list()
+        if (documents.isEmpty()) {
+            toast("저장된 스크립트가 없습니다. 새 스크립트를 만들어 보세요.")
+            return
         }
+        val scroll = ScrollView(this)
+        val rows = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(StudioUi.dp(this@ScriptStudioActivity, 16), StudioUi.dp(this@ScriptStudioActivity, 8),
+                StudioUi.dp(this@ScriptStudioActivity, 16), StudioUi.dp(this@ScriptStudioActivity, 8))
+        }
+        scroll.addView(rows)
+        val dialog = AlertDialog.Builder(this)
+            .setTitle("스크립트 파일")
+            .setView(scroll)
+            .setNegativeButton("닫기", null)
+            .create()
+        documents.forEach { document ->
+            val row = StudioUi.action(
+                this,
+                "${document.name}\n${document.language.displayName}  ·  .${document.language.fileExtension}"
+            ) {
+                try {
+                    current = repository.read(document.id, document.language, document.name)
+                    showCurrent()
+                    dialog.dismiss()
+                } catch (error: Exception) {
+                    toast(error.message ?: "파일을 열지 못했습니다.")
+                }
+            }
+            row.gravity = Gravity.CENTER_VERTICAL or Gravity.START
+            rows.addView(row, StudioUi.margin(this, bottom = 8))
+        }
+        dialog.show()
     }
 
     private fun showCurrent() {
         val document = current ?: return
         nameView.text = document.name
-        languageView.text = "언어: ${document.language.displayName} (. ${document.language.fileExtension})"
+        languageView.text = "${document.language.displayName}  ·  .${document.language.fileExtension}"
         editor.setText(document.content)
-        output.text = "저장된 스크립트: ${document.name}"
+        val executable = document.language == ScriptLanguage.JAVASCRIPT || document.language == ScriptLanguage.PYTHON
+        runButton.isEnabled = executable
+        runButton.alpha = if (executable) 1f else 0.45f
+        output.text = if (executable) {
+            "대기 중 · 코드를 실행하면 결과와 오류가 여기에 표시됩니다."
+        } else {
+            "이 파일 형식은 현재 편집·저장만 지원합니다. 실행 엔진은 아직 연결되지 않았습니다."
+        }
     }
 
-    private fun saveCurrent() {
+    private fun saveCurrent(): Boolean {
         val document = current
         if (document == null) {
-            toast("먼저 스크립트를 만드세요.")
-            return
+            toast("먼저 스크립트를 만들거나 파일을 여세요.")
+            return false
         }
-        try {
+        return try {
             current = repository.save(document.copy(content = editor.text.toString()))
-            output.text = "저장 완료: ${document.name}"
-            refreshList()
+            output.text = "저장 완료 · ${document.name}"
+            true
         } catch (error: Exception) {
-            output.text = "저장 실패: ${error.message}"
+            output.text = "저장 실패 · ${error.message}"
+            false
         }
     }
 
     private fun runCurrent() {
         val document = current
         if (document == null) {
-            toast("먼저 스크립트를 만드세요.")
+            toast("먼저 스크립트를 만들거나 파일을 여세요.")
             return
         }
         if (document.language != ScriptLanguage.JAVASCRIPT && document.language != ScriptLanguage.PYTHON) {
-            output.text = "${document.language.displayName} 실행 엔진은 아직 연결되지 않았습니다."
+            output.text = "이 언어의 실행 엔진은 아직 연결되지 않았습니다."
             return
         }
-        saveCurrent()
+        if (!saveCurrent()) return
         val saved = current ?: return
-        output.text = "실행 중..."
+        runButton.isEnabled = false
+        runButton.text = "실행 중…"
+        output.text = "스크립트를 실행하고 있습니다."
         executor.execute {
-            val api = LocalStudioBotApi(this)
+            val api = LocalStudioBotApi(applicationContext)
             val request = ScriptExecutionRequest(saved.id, saved.content, 10_000L)
             val cancelled = java.util.concurrent.atomic.AtomicBoolean(false)
-            val result = if (saved.language == ScriptLanguage.JAVASCRIPT) {
-                RhinoJavaScriptRuntime().execute(request, api, cancelled)
-            } else {
-                PythonScriptRuntime(this).execute(request, api, cancelled)
+            val result = try {
+                if (saved.language == ScriptLanguage.JAVASCRIPT) {
+                    RhinoJavaScriptRuntime().execute(request, api, cancelled)
+                } else {
+                    PythonScriptRuntime(applicationContext).execute(request, api, cancelled)
+                }
+            } catch (error: Throwable) {
+                ScriptExecutionResult(false, error = error.message ?: error.javaClass.simpleName)
             }
             runOnUiThread {
+                runButton.isEnabled = true
+                runButton.text = "▶ 실행"
                 output.text = if (result.success) {
-                    "실행 완료 (${result.durationMillis}ms)\n${result.output}"
+                    "완료 · ${result.durationMillis}ms\n${result.output}"
                 } else {
-                    "실행 오류 (${result.durationMillis}ms)\n${result.error}"
+                    "오류 · ${result.durationMillis}ms\n${result.error}"
                 }
+                output.setTextColor(if (result.success) StudioUi.green else StudioUi.red)
             }
         }
-    }
-
-    private fun button(label: String, action: () -> Unit) = Button(this).apply {
-        text = label
-        minHeight = 46
-        setOnClickListener { action() }
     }
 
     private fun toast(message: String) =
