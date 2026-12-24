@@ -43,7 +43,7 @@ class ScriptStudioActivity : Activity() {
             textSize = 24f
         })
         root.addView(TextView(this).apply {
-            text = "코드 작성 · 저장 · 실행"
+            text = "코드 작성 · 저장 · 실행 (JavaScript / Python)"
             textSize = 13f
         })
         root.addView(button("새 스크립트") { createScript() })
@@ -66,7 +66,7 @@ class ScriptStudioActivity : Activity() {
             ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f
         ))
         root.addView(button("저장") { saveCurrent() })
-        root.addView(button("JavaScript 실행") { runCurrent() })
+        root.addView(button("코드 실행") { runCurrent() })
         output = TextView(this).apply {
             text = "실행 결과가 여기에 표시됩니다."
             textSize = 13f
@@ -111,10 +111,10 @@ class ScriptStudioActivity : Activity() {
             .setPositiveButton("만들기") { _, _ ->
                 val language = ScriptLanguage.values()[languageSpinner.selectedItemPosition]
                 val name = nameInput.text.toString().trim().ifBlank { "untitled" }
-                val initial = if (language == ScriptLanguage.JAVASCRIPT) {
-                    "// $name\nBot.log('Hello, STUDIO');\n"
-                } else {
-                    "// $name\n// 이 언어의 실행 엔진은 아직 연결되지 않았습니다.\n"
+                val initial = when (language) {
+                    ScriptLanguage.JAVASCRIPT -> "// $name\nBot.log('Hello, STUDIO');\n"
+                    ScriptLanguage.PYTHON -> "# $name\nprint('Hello, STUDIO')\nBot.log('Python ready')\n"
+                    else -> "// $name\n# 이 언어의 실행 엔진은 아직 연결되지 않았습니다.\n"
                 }
                 try {
                     current = repository.create(name, language, initial)
@@ -170,20 +170,22 @@ class ScriptStudioActivity : Activity() {
             toast("먼저 스크립트를 만드세요.")
             return
         }
-        if (document.language != ScriptLanguage.JAVASCRIPT) {
-            output.text = "${document.language.displayName} 런타임은 아직 연결되지 않았습니다. 현재 실행 가능한 언어는 JavaScript입니다."
+        if (document.language != ScriptLanguage.JAVASCRIPT && document.language != ScriptLanguage.PYTHON) {
+            output.text = "${document.language.displayName} 실행 엔진은 아직 연결되지 않았습니다."
             return
         }
         saveCurrent()
         val saved = current ?: return
         output.text = "실행 중..."
         executor.execute {
-            val runtime = RhinoJavaScriptRuntime()
-            val result = runtime.execute(
-                ScriptExecutionRequest(saved.id, saved.content, 10_000L),
-                LocalStudioBotApi(this),
-                java.util.concurrent.atomic.AtomicBoolean(false)
-            )
+            val api = LocalStudioBotApi(this)
+            val request = ScriptExecutionRequest(saved.id, saved.content, 10_000L)
+            val cancelled = java.util.concurrent.atomic.AtomicBoolean(false)
+            val result = if (saved.language == ScriptLanguage.JAVASCRIPT) {
+                RhinoJavaScriptRuntime().execute(request, api, cancelled)
+            } else {
+                PythonScriptRuntime(this).execute(request, api, cancelled)
+            }
             runOnUiThread {
                 output.text = if (result.success) {
                     "실행 완료 (${result.durationMillis}ms)\n${result.output}"
