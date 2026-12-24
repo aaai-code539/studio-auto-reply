@@ -50,8 +50,8 @@ class MainActivity : Activity() {
             background = StudioUi.shape(this@MainActivity, StudioUi.surface, 0)
         }
         val titleBlock = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        titleBlock.addView(StudioUi.label(this, "STUDIO", 20f, StudioUi.text, true))
-        titleBlock.addView(StudioUi.label(this, "BOT DEVELOPMENT", 9f, StudioUi.muted, true))
+        titleBlock.addView(StudioUi.label(this, "</> Studio Coding App", 17f, StudioUi.text, true))
+        titleBlock.addView(StudioUi.label(this, "LOCAL SCRIPT WORKSPACE", 9f, StudioUi.muted, true))
         toolbar.addView(titleBlock, LinearLayout.LayoutParams(0, -2, 1f))
         toolbar.addView(StudioUi.chip(this, BuildConfig.CHANNEL_NAME.uppercase(), StudioUi.cyan))
         root.addView(toolbar)
@@ -117,14 +117,14 @@ class MainActivity : Activity() {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
         }
-        header.addView(StudioUi.label(this, "스크립트", 21f, StudioUi.text, true),
+        header.addView(StudioUi.label(this, "프로젝트", 19f, StudioUi.text, true),
             LinearLayout.LayoutParams(0, -2, 1f))
         header.addView(StudioUi.action(this, "＋ 추가", true) { openEditor(createNew = true) })
         contentHost.addView(header)
 
         val documents = repository.list()
         StudioUi.addGap(this, contentHost, 8)
-        contentHost.addView(StudioUi.label(this, "기기에 저장된 자동화 코드 ${documents.size}개", 12f, StudioUi.muted))
+        contentHost.addView(StudioUi.label(this, "저장된 프로젝트 ${documents.size}개", 11f, StudioUi.muted))
 
         val scroll = ScrollView(this).apply { isFillViewport = true; clipToPadding = false }
         val list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
@@ -144,7 +144,7 @@ class MainActivity : Activity() {
                     gravity = Gravity.CENTER_VERTICAL
                     setPadding(StudioUi.dp(this@MainActivity, 12), StudioUi.dp(this@MainActivity, 13),
                         StudioUi.dp(this@MainActivity, 10), StudioUi.dp(this@MainActivity, 13))
-                    background = StudioUi.shape(this@MainActivity, StudioUi.surface, 12)
+                    background = StudioUi.shape(this@MainActivity, StudioUi.surfaceRaised, 12, StudioUi.border)
                     isClickable = true
                     isFocusable = true
                     setOnClickListener { openEditor(document.id, document.language.name, document.name) }
@@ -163,7 +163,7 @@ class MainActivity : Activity() {
                 details.addView(StudioUi.label(this, document.name, 14f, StudioUi.text, true))
                 StudioUi.addGap(this, details, 4)
                 details.addView(StudioUi.label(
-                    this, "${document.language.displayName}  ·  .${document.language.fileExtension}",
+                    this, "문법 ${document.language.displayName} [ ${document.language.fileExtension.uppercase()} ]",
                     11f, StudioUi.muted
                 ))
                 row.addView(details, LinearLayout.LayoutParams(0, -2, 1f))
@@ -179,7 +179,7 @@ class MainActivity : Activity() {
     }
 
     private fun showRuntime() {
-        contentHost.addView(StudioUi.label(this, "런타임", 21f, StudioUi.text, true))
+        contentHost.addView(StudioUi.label(this, "실행 환경", 19f, StudioUi.text, true))
         StudioUi.addGap(this, contentHost, 5)
         contentHost.addView(StudioUi.label(this, "현재 기기에서 실행할 수 있는 스크립트 엔진", 12f, StudioUi.muted))
         StudioUi.addGap(this, contentHost, 14)
@@ -223,7 +223,7 @@ class MainActivity : Activity() {
     }
 
     private fun showSettings() {
-        contentHost.addView(StudioUi.label(this, "설정", 21f, StudioUi.text, true))
+        contentHost.addView(StudioUi.label(this, "설정", 19f, StudioUi.text, true))
         StudioUi.addGap(this, contentHost, 14)
         val permissionPanel = StudioUi.panel(this, 14)
         permissionPanel.addView(StudioUi.label(this, "알림 접근 권한", 14f, StudioUi.text, true))
@@ -238,17 +238,6 @@ class MainActivity : Activity() {
             startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
         })
         contentHost.addView(permissionPanel)
-
-        StudioUi.addGap(this, contentHost, 10)
-        val aiPanel = StudioUi.panel(this, 14)
-        aiPanel.addView(StudioUi.label(this, "AI 연동", 14f, StudioUi.text, true))
-        StudioUi.addGap(this, aiPanel, 6)
-        aiPanel.addView(StudioUi.label(this,
-            "AI는 선택 기능입니다. 공급자·모델·API 키는 앱 사용자 화면에 노출하지 않으며, 관리형 백엔드 연동은 아직 준비 중입니다.",
-            12f, StudioUi.muted))
-        StudioUi.addGap(this, aiPanel, 9)
-        aiPanel.addView(StudioUi.chip(this, "BACKEND 연동 예정", StudioUi.amber))
-        contentHost.addView(aiPanel)
 
         StudioUi.addGap(this, contentHost, 10)
         val about = StudioUi.panel(this, 14)
