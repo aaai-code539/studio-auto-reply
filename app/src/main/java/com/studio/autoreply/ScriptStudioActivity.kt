@@ -8,6 +8,8 @@ import android.view.Gravity
 import android.view.ViewGroup
 import android.widget.EditText
 import android.widget.LinearLayout
+import android.widget.RadioButton
+import android.widget.RadioGroup
 import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
@@ -160,11 +162,19 @@ class ScriptStudioActivity : Activity() {
             setTextColor(StudioUi.text)
         }
         val languages = ScriptLanguage.values()
-        val choices = languages.map {
-            val status = if (it == ScriptLanguage.JAVASCRIPT || it == ScriptLanguage.PYTHON) "실행 가능" else "편집 전용"
-            "${it.displayName}  ·  $status"
-        }.toTypedArray()
         var selected = languages.indexOf(ScriptLanguage.JAVASCRIPT).coerceAtLeast(0)
+        val languageChoices = RadioGroup(this).apply { orientation = RadioGroup.VERTICAL }
+        languages.forEachIndexed { index, language ->
+            val status = if (language == ScriptLanguage.JAVASCRIPT || language == ScriptLanguage.PYTHON) "실행 가능" else "편집 전용"
+            val option = RadioButton(this).apply {
+                text = "${language.displayName}  ·  $status"
+                textSize = 14f
+                setTextColor(StudioUi.text)
+                isChecked = index == selected
+                setOnClickListener { selected = index }
+            }
+            languageChoices.addView(option)
+        }
 
         val box = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -175,11 +185,12 @@ class ScriptStudioActivity : Activity() {
             addView(nameInput)
             StudioUi.addGap(this@ScriptStudioActivity, this, 14)
             addView(StudioUi.label(this@ScriptStudioActivity, "프로그래밍 언어", 12f, StudioUi.muted, true))
+            StudioUi.addGap(this@ScriptStudioActivity, this, 5)
+            addView(languageChoices)
         }
         AlertDialog.Builder(this)
             .setTitle("새 스크립트")
             .setView(box)
-            .setSingleChoiceItems(choices, selected) { _, which -> selected = which }
             .setNegativeButton("취소", null)
             .setPositiveButton("만들기") { _, _ ->
                 val language = languages[selected]
