@@ -22,7 +22,8 @@ android {
         create("stable") {
             dimension = "channel"
             applicationId = "com.studio.autoreply"
-            versionName = "1.0"
+            versionCode = 2
+            versionName = "1.0.1"
             buildConfigField("String", "CHANNEL_NAME", "\"Stable\"")
         }
         create("experimental") {
