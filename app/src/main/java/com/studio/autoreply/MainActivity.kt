@@ -144,7 +144,7 @@ class MainActivity : Activity() {
         val search = EditText(this).apply {
             hint = "프로젝트, 스크립트, 언어 검색"
             textSize = 13f
-            singleLine = true
+            setSingleLine(true)
             setTextColor(StudioUi.text)
             setHintTextColor(StudioUi.muted)
             setPadding(StudioUi.dp(this@MainActivity, 13), StudioUi.dp(this@MainActivity, 11),
