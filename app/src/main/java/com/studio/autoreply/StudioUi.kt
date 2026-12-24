@@ -29,8 +29,20 @@ object StudioUi {
     val consoleText = Color.rgb(17, 24, 39)
     val consoleMuted = Color.rgb(71, 85, 105)
 
-    fun ui(): Typeface = Typeface.create("sans-serif", Typeface.NORMAL)
-    fun uiMedium(): Typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+    private val pretendardSemiBold: Typeface by lazy {
+        Typeface.createFromAsset(appContext.assets, "fonts/Pretendard-SemiBold.otf")
+    }
+    private val pretendardBold: Typeface by lazy {
+        Typeface.createFromAsset(appContext.assets, "fonts/Pretendard-Bold.otf")
+    }
+    private lateinit var appContext: Context
+
+    fun initialize(context: Context) {
+        appContext = context.applicationContext
+    }
+
+    fun ui(): Typeface = pretendardSemiBold
+    fun uiMedium(): Typeface = pretendardBold
     fun mono(): Typeface = Typeface.create("monospace", Typeface.NORMAL)
     fun monoBold(): Typeface = Typeface.create("monospace", Typeface.BOLD)
 
