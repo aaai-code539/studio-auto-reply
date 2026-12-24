@@ -22,7 +22,8 @@ android {
         create("stable") {
             dimension = "channel"
             applicationId = "com.studio.autoreply"
-            versionName = "1.0"
+            versionCode = 2
+            versionName = "1.0.1"
             buildConfigField("String", "CHANNEL_NAME", "\"Stable\"")
         }
         create("experimental") {
@@ -53,6 +54,20 @@ android {
         getByName("release") {
             isMinifyEnabled = false
             if (releaseSigning != null) signingConfig = releaseSigning
+        }
+    }
+
+    // Never produce an unsigned release APK that looks like a distributable build.
+    tasks.configureEach {
+        if (name.endsWith("Release", ignoreCase = true)) {
+            doFirst {
+                if (!releaseSigningReady) {
+                    throw GradleException(
+                        "Release signing is not configured. Set ANDROID_KEYSTORE_PATH, " +
+                            "ANDROID_KEY_ALIAS, ANDROID_KEYSTORE_PASSWORD and ANDROID_KEY_PASSWORD."
+                    )
+                }
+            }
         }
     }
     buildFeatures { buildConfig = true }
