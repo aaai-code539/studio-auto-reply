@@ -74,7 +74,7 @@ object StudioUi {
         TextView(context).apply {
             text = value
             textSize = 10f
-            setTextColor(if (color == accent) Color.WHITE else text)
+            setTextColor(if (color == accent) Color.WHITE else StudioUi.text)
             includeFontPadding = false
             typeface = monoBold()
             gravity = Gravity.CENTER
