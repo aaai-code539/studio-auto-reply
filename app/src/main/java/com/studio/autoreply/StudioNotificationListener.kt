@@ -35,7 +35,7 @@ class StudioNotificationListener : NotificationListenerService() {
     override fun onNotificationPosted(sbn: StatusBarNotification) {
         val receivedAt = SystemClock.elapsedRealtime()
         if (sbn.packageName != KAKAO_PACKAGE) return
-        if (!StudioPrefs.autoReply(this)) return
+        if (!StudioPrefs.autoReply(this) || !StudioPrefs.dataTransferConsent(this)) return
 
         val notification = sbn.notification ?: return
         if (notification.flags and Notification.FLAG_GROUP_SUMMARY != 0) return
@@ -155,15 +155,15 @@ class StudioNotificationListener : NotificationListenerService() {
                 "queue_remaining=$pendingCount workers=${executor.activeCount}"
         )
         try {
-            if (!StudioPrefs.autoReply(this)) {
-                Log.i(TAG, "event=${task.eventId} skipped=auto_reply_disabled")
+            if (!StudioPrefs.autoReply(this) || !StudioPrefs.dataTransferConsent(this)) {
+                Log.i(TAG, "event=${task.eventId} skipped=auto_reply_or_consent_disabled")
                 return
             }
 
             val aiStartedAt = SystemClock.elapsedRealtime()
             val reply = AiClient.generateReply(this, task.incoming, task.eventId).trim()
             val aiDuration = SystemClock.elapsedRealtime() - aiStartedAt
-            if (reply.isBlank() || !StudioPrefs.autoReply(this)) {
+            if (reply.isBlank() || !StudioPrefs.autoReply(this) || !StudioPrefs.dataTransferConsent(this)) {
                 Log.i(TAG, "event=${task.eventId} skipped=empty_or_disabled ai_ms=$aiDuration")
                 return
             }
