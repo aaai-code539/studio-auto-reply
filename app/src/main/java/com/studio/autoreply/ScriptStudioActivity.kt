@@ -6,6 +6,8 @@ import android.os.Bundle
 import android.text.InputType
 import android.view.Gravity
 import android.view.ViewGroup
+import android.view.WindowInsets
+import android.view.WindowManager
 import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.RadioButton
@@ -32,8 +34,13 @@ class ScriptStudioActivity : Activity() {
         repository = ScriptRepository(this)
         window.statusBarColor = StudioUi.background
         window.navigationBarColor = StudioUi.surface
+        window.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
+        if (android.os.Build.VERSION.SDK_INT >= 29) {
+            window.isNavigationBarContrastEnforced = false
+        }
         @Suppress("DEPRECATION")
-        window.decorView.systemUiVisibility = android.view.View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR or android.view.View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR
+        window.decorView.systemUiVisibility =
+            android.view.View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR or android.view.View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR
         buildUi()
         openFromIntent()
         if (intent.getBooleanExtra("show_files", false)) showFiles()
@@ -46,6 +53,22 @@ class ScriptStudioActivity : Activity() {
             setPadding(StudioUi.dp(this@ScriptStudioActivity, 14), StudioUi.dp(this@ScriptStudioActivity, 10),
                 StudioUi.dp(this@ScriptStudioActivity, 14), StudioUi.dp(this@ScriptStudioActivity, 10))
             setBackgroundColor(StudioUi.background)
+            if (android.os.Build.VERSION.SDK_INT >= 35) {
+                setOnApplyWindowInsetsListener { view, insets ->
+                    val bars = insets.getInsets(WindowInsets.Type.systemBars())
+                    val ime = insets.getInsets(WindowInsets.Type.ime())
+                    view.setPadding(
+                        StudioUi.dp(this@ScriptStudioActivity, 14),
+                        bars.top + StudioUi.dp(this@ScriptStudioActivity, 5),
+                        StudioUi.dp(this@ScriptStudioActivity, 14),
+                        maxOf(bars.bottom, ime.bottom) + StudioUi.dp(this@ScriptStudioActivity, 6)
+                    )
+                    insets
+                }
+            } else {
+                setPadding(StudioUi.dp(this@ScriptStudioActivity, 14), StudioUi.dp(this@ScriptStudioActivity, 8),
+                    StudioUi.dp(this@ScriptStudioActivity, 14), StudioUi.dp(this@ScriptStudioActivity, 8))
+            }
         }
 
         val top = LinearLayout(this).apply {
@@ -64,8 +87,8 @@ class ScriptStudioActivity : Activity() {
         top.addView(StudioUi.action(this, "파일 열기") { showFiles() })
         root.addView(top)
 
-        StudioUi.addGap(this, root, 12)
-        val fileCard = StudioUi.panel(this, 14)
+        StudioUi.addGap(this, root, 7)
+        val fileCard = StudioUi.panel(this, 10)
         val fileRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -81,7 +104,7 @@ class ScriptStudioActivity : Activity() {
         fileCard.addView(fileRow)
         root.addView(fileCard)
 
-        StudioUi.addGap(this, root, 12)
+        StudioUi.addGap(this, root, 7)
         val editorHeader = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -90,17 +113,17 @@ class ScriptStudioActivity : Activity() {
             LinearLayout.LayoutParams(0, -2, 1f))
         editorHeader.addView(StudioUi.label(this, "UTF-8", 10f, StudioUi.muted))
         root.addView(editorHeader)
-        StudioUi.addGap(this, root, 7)
+        StudioUi.addGap(this, root, 5)
 
         editor = EditText(this).apply {
             gravity = Gravity.TOP or Gravity.START
             typeface = StudioUi.mono()
-            textSize = 15f
+            textSize = 14f
             setTextColor(StudioUi.text)
             setHintTextColor(StudioUi.muted)
             hint = "// 코드를 입력하세요"
-            setPadding(StudioUi.dp(this@ScriptStudioActivity, 16), StudioUi.dp(this@ScriptStudioActivity, 16),
-                StudioUi.dp(this@ScriptStudioActivity, 16), StudioUi.dp(this@ScriptStudioActivity, 16))
+            setPadding(StudioUi.dp(this@ScriptStudioActivity, 12), StudioUi.dp(this@ScriptStudioActivity, 12),
+                StudioUi.dp(this@ScriptStudioActivity, 12), StudioUi.dp(this@ScriptStudioActivity, 12))
             background = StudioUi.shape(this@ScriptStudioActivity, StudioUi.surface, 12, StudioUi.border)
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE or
                 InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
@@ -109,7 +132,7 @@ class ScriptStudioActivity : Activity() {
         }
         root.addView(editor, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
 
-        StudioUi.addGap(this, root, 12)
+        StudioUi.addGap(this, root, 8)
         val consoleHeader = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -131,15 +154,16 @@ class ScriptStudioActivity : Activity() {
         output.maxLines = 4
         console.addView(output)
         root.addView(console, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
-            StudioUi.dp(this, 92)))
+            StudioUi.dp(this, 76)))
 
-        StudioUi.addGap(this, root, 10)
+        StudioUi.addGap(this, root, 7)
         val actions = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         actions.addView(StudioUi.action(this, "저장") { saveCurrent() },
             LinearLayout.LayoutParams(0, -2, 1f))
         StudioUi.addRowGap(this, actions, 9)
         runButton = StudioUi.action(this, "▶ 실행", true) { runCurrent() }
         actions.addView(runButton, LinearLayout.LayoutParams(0, -2, 1f))
+        actions.minimumHeight = StudioUi.dp(this, 48)
         root.addView(actions)
         setContentView(root)
     }
