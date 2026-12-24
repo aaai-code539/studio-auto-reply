@@ -97,7 +97,7 @@ class MainActivity : Activity() {
         brand.addView(StudioUi.label(this, "STUDIO", 21f, StudioUi.text, true))
         brand.addView(StudioUi.label(this, "DEVELOPER WORKSPACE", 10f, StudioUi.muted, true))
         toolbar.addView(brand, LinearLayout.LayoutParams(0, -2, 1f))
-        toolbar.addView(StudioUi.chip(this, BuildConfig.CHANNEL_NAME.uppercase(), StudioUi.accent))
+        toolbar.addView(StudioUi.chip(this, "WORKSPACE", StudioUi.accent))
         root.addView(toolbar)
         root.addView(StudioUi.rule(this))
 
