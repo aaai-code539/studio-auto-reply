@@ -73,4 +73,8 @@ android {
     kotlinOptions {
         jvmTarget = "17"
     }
+
+    dependencies {
+        implementation("org.mozilla:rhino:1.7.15")
+    }
 }
