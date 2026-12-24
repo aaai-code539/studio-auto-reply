@@ -9,7 +9,7 @@ import android.view.View
 import android.widget.LinearLayout
 import android.widget.TextView
 
-/** Shared visual language for the STUDIO developer workspace. */
+/** Shared compact visual language for the STUDIO developer workspace. */
 object StudioUi {
     val background = Color.rgb(10, 14, 24)
     val surface = Color.rgb(18, 25, 40)
@@ -33,57 +33,48 @@ object StudioUi {
             if (stroke != 0) setStroke(dp(context, 1), stroke)
         }
 
-    fun label(
-        context: Context,
-        value: String,
-        size: Float = 14f,
-        color: Int = text,
-        bold: Boolean = false
-    ): TextView = TextView(context).apply {
-        text = value
-        textSize = size
-        setTextColor(color)
-        includeFontPadding = false
-        if (bold) typeface = Typeface.create("sans-serif", Typeface.BOLD)
-        setLineSpacing(dp(context, 3).toFloat(), 1f)
-    }
+    fun label(context: Context, value: String, size: Float = 14f, color: Int = text, bold: Boolean = false): TextView =
+        TextView(context).apply {
+            text = value
+            textSize = size
+            setTextColor(color)
+            includeFontPadding = false
+            if (bold) typeface = Typeface.create("sans-serif", Typeface.BOLD)
+            setLineSpacing(dp(context, 3).toFloat(), 1f)
+        }
 
     fun panel(context: Context, padding: Int = 16): LinearLayout =
         LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(context, padding), dp(context, padding), dp(context, padding), dp(context, padding))
-            background = shape(context, surface, 20, border)
+            background = shape(context, surface, 16, border)
         }
 
-    fun action(
-        context: Context,
-        value: String,
-        primary: Boolean = false,
-        onClick: () -> Unit
-    ): TextView = TextView(context).apply {
-        text = value
-        textSize = 14f
-        setTextColor(if (primary) Color.WHITE else text)
-        gravity = Gravity.CENTER
-        includeFontPadding = false
-        typeface = Typeface.create("sans-serif", Typeface.BOLD)
-        minHeight = dp(context, 50)
-        setPadding(dp(context, 16), dp(context, 12), dp(context, 16), dp(context, 12))
-        background = shape(context, if (primary) accent else surfaceRaised, 15, if (primary) 0 else border)
-        isClickable = true
-        isFocusable = true
-        setOnClickListener { onClick() }
-    }
+    fun action(context: Context, value: String, primary: Boolean = false, onClick: () -> Unit): TextView =
+        TextView(context).apply {
+            text = value
+            textSize = 14f
+            setTextColor(if (primary) Color.WHITE else StudioUi.text)
+            gravity = Gravity.CENTER
+            includeFontPadding = false
+            typeface = Typeface.create("sans-serif", Typeface.BOLD)
+            minHeight = dp(context, 48)
+            setPadding(dp(context, 15), dp(context, 10), dp(context, 15), dp(context, 10))
+            background = shape(context, if (primary) accent else surfaceRaised, 12, if (primary) 0 else border)
+            isClickable = true
+            isFocusable = true
+            setOnClickListener { onClick() }
+        }
 
     fun chip(context: Context, value: String, color: Int = cyan): TextView =
         TextView(context).apply {
             text = value
-            textSize = 11f
+            textSize = 10f
             setTextColor(color)
             includeFontPadding = false
             typeface = Typeface.create("sans-serif", Typeface.BOLD)
             gravity = Gravity.CENTER
-            setPadding(dp(context, 10), dp(context, 7), dp(context, 10), dp(context, 7))
+            setPadding(dp(context, 9), dp(context, 6), dp(context, 9), dp(context, 6))
             background = shape(context, Color.argb(28, Color.red(color), Color.green(color), Color.blue(color)), 50)
         }
 
@@ -96,15 +87,12 @@ object StudioUi {
     }
 
     fun section(context: Context, value: String): TextView =
-        label(context, value, 16f, text, true).apply {
+        label(context, value, 16f, StudioUi.text, true).apply {
             setPadding(0, dp(context, 10), 0, dp(context, 10))
         }
 
     fun margin(context: Context, top: Int = 0, bottom: Int = 0, left: Int = 0, right: Int = 0) =
-        LinearLayout.LayoutParams(
-            LinearLayout.LayoutParams.MATCH_PARENT,
-            LinearLayout.LayoutParams.WRAP_CONTENT
-        ).apply {
+        LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
             setMargins(dp(context, left), dp(context, top), dp(context, right), dp(context, bottom))
         }
 }
