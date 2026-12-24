@@ -82,12 +82,23 @@ object StudioUi {
         TextView(context).apply {
             text = value
             textSize = 10f
-            setTextColor(if (color == accent || color == green) Color.WHITE else color)
+            val backgroundColor = when (color) {
+                amber -> Color.rgb(254, 243, 199)
+                red -> Color.rgb(254, 226, 226)
+                else -> color
+            }
+            val foregroundColor = when (color) {
+                accent, green -> Color.WHITE
+                amber -> Color.rgb(120, 53, 15)
+                red -> Color.rgb(127, 29, 29)
+                else -> color
+            }
+            setTextColor(foregroundColor)
             includeFontPadding = false
             typeface = uiMedium()
             gravity = Gravity.CENTER
             setPadding(dp(context, 9), dp(context, 6), dp(context, 9), dp(context, 6))
-            background = shape(context, color, 7)
+            background = shape(context, backgroundColor, 7)
         }
 
     fun fileGlyph(context: Context, extension: String): TextView =
