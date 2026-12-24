@@ -178,7 +178,7 @@ class ScriptStudioActivity : Activity() {
         val saved = current ?: return
         output.text = "실행 중..."
         executor.execute {
-            val runtime = RhinoJavaScriptRuntime { LocalStudioBotApi(this) }
+            val runtime = RhinoJavaScriptRuntime()
             val result = runtime.execute(
                 ScriptExecutionRequest(saved.id, saved.content, 10_000L),
                 LocalStudioBotApi(this),
