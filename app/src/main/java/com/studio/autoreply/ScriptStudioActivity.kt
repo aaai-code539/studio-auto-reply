@@ -56,7 +56,7 @@ class ScriptStudioActivity : Activity() {
             setPadding(StudioUi.dp(this@ScriptStudioActivity, 8), 0, StudioUi.dp(this@ScriptStudioActivity, 8), 0)
         }
         title.addView(StudioUi.label(this, "코드 편집기", 16f, StudioUi.text, true))
-        title.addView(StudioUi.label(this, "LOCAL SOURCE", 9f, StudioUi.muted, true))
+        title.addView(StudioUi.label(this, "로컬 소스 · UTF-8", 9f, StudioUi.muted, true))
         top.addView(title, LinearLayout.LayoutParams(0, -2, 1f))
         top.addView(StudioUi.action(this, "파일 열기") { showFiles() })
         root.addView(top)
@@ -93,12 +93,12 @@ class ScriptStudioActivity : Activity() {
             gravity = Gravity.TOP or Gravity.START
             typeface = StudioUi.mono()
             textSize = 15f
-            setTextColor(0xFFE8F0EB.toInt())
-            setHintTextColor(0xFF819188.toInt())
+            setTextColor(StudioUi.text)
+            setHintTextColor(StudioUi.muted)
             hint = "// 코드를 입력하세요"
             setPadding(StudioUi.dp(this@ScriptStudioActivity, 16), StudioUi.dp(this@ScriptStudioActivity, 16),
                 StudioUi.dp(this@ScriptStudioActivity, 16), StudioUi.dp(this@ScriptStudioActivity, 16))
-            background = StudioUi.shape(this@ScriptStudioActivity, StudioUi.terminal, 12, StudioUi.border)
+            background = StudioUi.shape(this@ScriptStudioActivity, StudioUi.surface, 12, StudioUi.border)
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE or
                 InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
             setHorizontallyScrolling(true)
@@ -121,7 +121,7 @@ class ScriptStudioActivity : Activity() {
             orientation = LinearLayout.VERTICAL
             setPadding(StudioUi.dp(this@ScriptStudioActivity, 13), StudioUi.dp(this@ScriptStudioActivity, 11),
                 StudioUi.dp(this@ScriptStudioActivity, 13), StudioUi.dp(this@ScriptStudioActivity, 11))
-            background = StudioUi.shape(this@ScriptStudioActivity, StudioUi.terminal, 10, StudioUi.border)
+            background = StudioUi.shape(this@ScriptStudioActivity, StudioUi.surfaceRaised, 10, StudioUi.border)
         }
         output = StudioUi.label(this, "실행 대기 중", 11f, StudioUi.consoleMuted)
         output.typeface = StudioUi.mono()
