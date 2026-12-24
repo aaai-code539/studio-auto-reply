@@ -34,9 +34,30 @@ jobs:
         with:
           gradle-version: "8.11.1"
 
-      - name: Build Stable and Experimental
+      - name: Prepare persistent release signing key
+        if: ${{ secrets.ANDROID_KEYSTORE_BASE64 != '' && secrets.ANDROID_KEY_ALIAS != '' && secrets.ANDROID_KEYSTORE_PASSWORD != '' && secrets.ANDROID_KEY_PASSWORD != '' }}
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          KEYSTORE_PATH="$RUNNER_TEMP/studio-release.jks"
+          printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$KEYSTORE_PATH"
+          test -s "$KEYSTORE_PATH"
+          echo "ANDROID_KEYSTORE_PATH=$KEYSTORE_PATH" >> "$GITHUB_ENV"
+          echo "ANDROID_KEY_ALIAS=$ANDROID_KEY_ALIAS" >> "$GITHUB_ENV"
+          echo "ANDROID_KEYSTORE_PASSWORD=$ANDROID_KEYSTORE_PASSWORD" >> "$GITHUB_ENV"
+          echo "ANDROID_KEY_PASSWORD=$ANDROID_KEY_PASSWORD" >> "$GITHUB_ENV"
+
+      - name: Build Stable and Experimental debug APKs
         run: |
           gradle :app:assembleStableDebug :app:assembleExperimentalDebug --stacktrace
+
+      - name: Build signed release APKs
+        if: ${{ env.ANDROID_KEYSTORE_PATH != '' }}
+        run: |
+          gradle :app:assembleStableRelease :app:assembleExperimentalRelease --stacktrace
 
       - name: Upload APK artifacts
         uses: actions/upload-artifact@v4
@@ -45,4 +66,6 @@ jobs:
           path: |
             app/build/outputs/apk/stable/debug/*.apk
             app/build/outputs/apk/experimental/debug/*.apk
+            app/build/outputs/apk/stable/release/*.apk
+            app/build/outputs/apk/experimental/release/*.apk
           if-no-files-found: error
