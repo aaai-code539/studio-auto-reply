@@ -12,30 +12,32 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
-/** Shared visual system based on the supplied graphite / muted-green console references. */
+/** Shared STUDIO design system: sans-serif UI, monospace only for source and terminal output. */
 object StudioUi {
-    val background = Color.rgb(13, 19, 17)
-    val surface = Color.rgb(20, 29, 25)
-    val surfaceRaised = Color.rgb(27, 39, 33)
-    val selectedSurface = Color.rgb(29, 52, 42)
-    val border = Color.rgb(48, 64, 55)
-    val text = Color.rgb(231, 239, 233)
-    val muted = Color.rgb(143, 160, 149)
-    val accent = Color.rgb(78, 222, 163)
-    val green = Color.rgb(78, 222, 163)
-    val amber = Color.rgb(238, 184, 92)
-    val red = Color.rgb(244, 104, 104)
-    val terminal = Color.rgb(7, 11, 9)
-    val consoleText = Color.rgb(205, 220, 210)
-    val consoleMuted = Color.rgb(120, 143, 129)
+    val background = Color.rgb(15, 18, 22)
+    val surface = Color.rgb(24, 29, 35)
+    val surfaceRaised = Color.rgb(32, 39, 46)
+    val selectedSurface = Color.rgb(28, 57, 48)
+    val border = Color.rgb(53, 63, 70)
+    val text = Color.rgb(239, 243, 245)
+    val muted = Color.rgb(157, 169, 177)
+    val accent = Color.rgb(88, 220, 166)
+    val green = Color.rgb(88, 220, 166)
+    val amber = Color.rgb(242, 187, 91)
+    val red = Color.rgb(244, 105, 105)
+    val terminal = Color.rgb(9, 12, 15)
+    val consoleText = Color.rgb(211, 222, 216)
+    val consoleMuted = Color.rgb(128, 145, 136)
 
+    fun ui(): Typeface = Typeface.create("sans-serif", Typeface.NORMAL)
+    fun uiMedium(): Typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
     fun mono(): Typeface = Typeface.create("monospace", Typeface.NORMAL)
     fun monoBold(): Typeface = Typeface.create("monospace", Typeface.BOLD)
 
     fun dp(context: Context, value: Int): Int =
         (value * context.resources.displayMetrics.density).toInt()
 
-    fun shape(context: Context, color: Int, radius: Int = 10, stroke: Int = 0): GradientDrawable =
+    fun shape(context: Context, color: Int, radius: Int = 12, stroke: Int = 0): GradientDrawable =
         GradientDrawable().apply {
             setColor(color)
             cornerRadius = dp(context, radius).toFloat()
@@ -48,28 +50,28 @@ object StudioUi {
             textSize = size
             setTextColor(color)
             includeFontPadding = false
-            typeface = if (bold) monoBold() else mono()
+            typeface = if (bold) uiMedium() else ui()
             setLineSpacing(dp(context, 3).toFloat(), 1f)
         }
 
-    fun panel(context: Context, padding: Int = 14): LinearLayout =
+    fun panel(context: Context, padding: Int = 16): LinearLayout =
         LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(context, padding), dp(context, padding), dp(context, padding), dp(context, padding))
-            background = shape(context, surface, 10, border)
+            background = shape(context, surface, 14, border)
         }
 
     fun action(context: Context, value: String, primary: Boolean = false, onClick: () -> Unit): TextView =
         TextView(context).apply {
             text = value
-            textSize = 11f
-            setTextColor(if (primary) Color.rgb(8, 25, 17) else StudioUi.text)
+            textSize = 13f
+            setTextColor(if (primary) Color.rgb(8, 25, 18) else StudioUi.text)
             gravity = Gravity.CENTER
             includeFontPadding = false
-            typeface = monoBold()
-            minHeight = dp(context, 46)
-            setPadding(dp(context, 13), dp(context, 10), dp(context, 13), dp(context, 10))
-            background = shape(context, if (primary) accent else surfaceRaised, 8,
+            typeface = uiMedium()
+            minHeight = dp(context, 48)
+            setPadding(dp(context, 16), dp(context, 11), dp(context, 16), dp(context, 11))
+            background = shape(context, if (primary) accent else surfaceRaised, 11,
                 if (primary) 0 else border)
             isClickable = true
             isFocusable = true
@@ -79,25 +81,25 @@ object StudioUi {
     fun chip(context: Context, value: String, color: Int = accent): TextView =
         TextView(context).apply {
             text = value
-            textSize = 9f
-            setTextColor(if (color == accent || color == green) Color.rgb(8, 25, 17) else color)
+            textSize = 10f
+            setTextColor(if (color == accent || color == green) Color.rgb(8, 25, 18) else color)
             includeFontPadding = false
-            typeface = monoBold()
+            typeface = uiMedium()
             gravity = Gravity.CENTER
-            setPadding(dp(context, 8), dp(context, 6), dp(context, 8), dp(context, 6))
-            background = shape(context, color, 6)
+            setPadding(dp(context, 9), dp(context, 6), dp(context, 9), dp(context, 6))
+            background = shape(context, color, 7)
         }
 
     fun fileGlyph(context: Context, extension: String): TextView =
         TextView(context).apply {
             text = extension.uppercase().take(4)
-            textSize = 9f
+            textSize = 10f
             typeface = monoBold()
             gravity = Gravity.CENTER
             setTextColor(accent)
-            minWidth = dp(context, 42)
-            minHeight = dp(context, 38)
-            background = shape(context, selectedSurface, 6)
+            minWidth = dp(context, 44)
+            minHeight = dp(context, 42)
+            background = shape(context, selectedSurface, 9)
         }
 
     fun rule(context: Context): View =
@@ -120,13 +122,13 @@ object StudioUi {
         }
 
     fun relativeTime(timestamp: Long): String {
-        if (timestamp <= 0L) return "unknown"
+        if (timestamp <= 0L) return "알 수 없음"
         val seconds = ((System.currentTimeMillis() - timestamp) / 1000L).coerceAtLeast(0L)
         return when {
-            seconds < 60 -> "${seconds}s ago"
-            seconds < 3600 -> "${seconds / 60}m ago"
-            seconds < 86400 -> "${seconds / 3600}h ago"
-            else -> SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date(timestamp))
+            seconds < 60 -> "방금 전"
+            seconds < 3600 -> "${seconds / 60}분 전"
+            seconds < 86400 -> "${seconds / 3600}시간 전"
+            else -> SimpleDateFormat("yyyy.MM.dd", Locale.KOREA).format(Date(timestamp))
         }
     }
 }
