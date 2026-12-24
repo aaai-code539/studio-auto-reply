@@ -9,24 +9,28 @@ import android.view.View
 import android.widget.LinearLayout
 import android.widget.TextView
 
-/** Shared compact visual language for the STUDIO developer workspace. */
+/** Shared Termux-inspired typography and clean coding-workspace colors. */
 object StudioUi {
-    val background = Color.rgb(10, 14, 24)
-    val surface = Color.rgb(18, 25, 40)
-    val surfaceRaised = Color.rgb(25, 35, 54)
-    val border = Color.rgb(43, 57, 80)
-    val text = Color.rgb(239, 244, 255)
-    val muted = Color.rgb(153, 169, 194)
-    val accent = Color.rgb(130, 105, 255)
-    val cyan = Color.rgb(56, 211, 201)
-    val green = Color.rgb(81, 211, 151)
-    val amber = Color.rgb(232, 184, 91)
-    val red = Color.rgb(242, 112, 125)
+    val background = Color.rgb(246, 246, 246)
+    val surface = Color.WHITE
+    val surfaceRaised = Color.rgb(207, 247, 244)
+    val border = Color.rgb(205, 205, 205)
+    val text = Color.rgb(20, 20, 20)
+    val muted = Color.rgb(92, 92, 92)
+    val accent = Color.rgb(244, 76, 126)
+    val cyan = Color.rgb(67, 190, 184)
+    val green = Color.rgb(58, 155, 112)
+    val amber = Color.rgb(174, 125, 37)
+    val red = Color.rgb(205, 65, 75)
+    val terminal = Color.rgb(0, 0, 0)
+
+    fun mono(): Typeface = Typeface.create("monospace", Typeface.NORMAL)
+    fun monoBold(): Typeface = Typeface.create("monospace", Typeface.BOLD)
 
     fun dp(context: Context, value: Int): Int =
         (value * context.resources.displayMetrics.density).toInt()
 
-    fun shape(context: Context, color: Int, radius: Int = 18, stroke: Int = 0): GradientDrawable =
+    fun shape(context: Context, color: Int, radius: Int = 12, stroke: Int = 0): GradientDrawable =
         GradientDrawable().apply {
             setColor(color)
             cornerRadius = dp(context, radius).toFloat()
@@ -39,7 +43,7 @@ object StudioUi {
             textSize = size
             setTextColor(color)
             includeFontPadding = false
-            if (bold) typeface = Typeface.create("sans-serif", Typeface.BOLD)
+            typeface = if (bold) monoBold() else mono()
             setLineSpacing(dp(context, 3).toFloat(), 1f)
         }
 
@@ -47,20 +51,20 @@ object StudioUi {
         LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(context, padding), dp(context, padding), dp(context, padding), dp(context, padding))
-            background = shape(context, surface, 16, border)
+            background = shape(context, surface, 12, border)
         }
 
     fun action(context: Context, value: String, primary: Boolean = false, onClick: () -> Unit): TextView =
         TextView(context).apply {
             text = value
-            textSize = 14f
+            textSize = 13f
             setTextColor(if (primary) Color.WHITE else StudioUi.text)
             gravity = Gravity.CENTER
             includeFontPadding = false
-            typeface = Typeface.create("sans-serif", Typeface.BOLD)
+            typeface = monoBold()
             minHeight = dp(context, 48)
-            setPadding(dp(context, 15), dp(context, 10), dp(context, 15), dp(context, 10))
-            background = shape(context, if (primary) accent else surfaceRaised, 12, if (primary) 0 else border)
+            setPadding(dp(context, 14), dp(context, 10), dp(context, 14), dp(context, 10))
+            background = shape(context, if (primary) accent else surface, 10, if (primary) 0 else border)
             isClickable = true
             isFocusable = true
             setOnClickListener { onClick() }
@@ -70,12 +74,12 @@ object StudioUi {
         TextView(context).apply {
             text = value
             textSize = 10f
-            setTextColor(color)
+            setTextColor(if (color == accent) Color.WHITE else text)
             includeFontPadding = false
-            typeface = Typeface.create("sans-serif", Typeface.BOLD)
+            typeface = monoBold()
             gravity = Gravity.CENTER
             setPadding(dp(context, 9), dp(context, 6), dp(context, 9), dp(context, 6))
-            background = shape(context, Color.argb(28, Color.red(color), Color.green(color), Color.blue(color)), 50)
+            background = shape(context, color, 7)
         }
 
     fun addGap(context: Context, parent: LinearLayout, height: Int) {
@@ -87,7 +91,7 @@ object StudioUi {
     }
 
     fun section(context: Context, value: String): TextView =
-        label(context, value, 16f, StudioUi.text, true).apply {
+        label(context, value, 15f, StudioUi.text, true).apply {
             setPadding(0, dp(context, 10), 0, dp(context, 10))
         }
 
