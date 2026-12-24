@@ -76,6 +76,7 @@ class ScriptStudioActivity : Activity() {
         fileRow.addView(fileLabels, LinearLayout.LayoutParams(0, -2, 1f))
         fileRow.addView(StudioUi.chip(this, "LOCAL", StudioUi.cyan))
         fileCard.addView(fileRow)
+        fileCard.background = StudioUi.shape(this, StudioUi.surface, 8, StudioUi.border)
         root.addView(fileCard)
 
         StudioUi.addGap(this, root, 12)
@@ -93,7 +94,7 @@ class ScriptStudioActivity : Activity() {
             gravity = Gravity.TOP or Gravity.START
             typeface = StudioUi.mono()
             textSize = 14f
-            setTextColor(Color.WHITE)
+            setTextColor(0xFFFFFFFF.toInt())
             setHintTextColor(0xFF888888.toInt())
             hint = "// 스크립트 코드를 입력하세요"
             setPadding(StudioUi.dp(this@ScriptStudioActivity, 15), StudioUi.dp(this@ScriptStudioActivity, 15),
