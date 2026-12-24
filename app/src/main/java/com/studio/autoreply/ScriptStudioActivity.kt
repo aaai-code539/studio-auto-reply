@@ -28,6 +28,7 @@ class ScriptStudioActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        StudioUi.initialize(this)
         repository = ScriptRepository(this)
         window.statusBarColor = StudioUi.background
         window.navigationBarColor = StudioUi.surface
