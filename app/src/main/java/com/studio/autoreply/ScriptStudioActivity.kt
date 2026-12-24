@@ -29,7 +29,7 @@ class ScriptStudioActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         repository = ScriptRepository(this)
-        window.statusBarColor = StudioUi.surface
+        window.statusBarColor = StudioUi.background
         window.navigationBarColor = StudioUi.background
         buildUi()
         openFromIntent()
@@ -55,8 +55,8 @@ class ScriptStudioActivity : Activity() {
             gravity = Gravity.CENTER
             setPadding(StudioUi.dp(this@ScriptStudioActivity, 10), 0, StudioUi.dp(this@ScriptStudioActivity, 10), 0)
         }
-        title.addView(StudioUi.label(this, "Studio Coding App", 15f, StudioUi.text, true))
-        title.addView(StudioUi.label(this, "SCRIPT EDITOR", 9f, StudioUi.muted, true))
+        title.addView(StudioUi.label(this, "STUDIO", 15f, StudioUi.text, true))
+        title.addView(StudioUi.label(this, "EDITOR / LOCAL FILE", 9f, StudioUi.muted, true))
         top.addView(title, LinearLayout.LayoutParams(0, -2, 1f))
         top.addView(StudioUi.action(this, "파일") { showFiles() })
         root.addView(top)
@@ -74,7 +74,7 @@ class ScriptStudioActivity : Activity() {
         StudioUi.addGap(this, fileLabels, 5)
         fileLabels.addView(languageView)
         fileRow.addView(fileLabels, LinearLayout.LayoutParams(0, -2, 1f))
-        fileRow.addView(StudioUi.chip(this, "LOCAL", StudioUi.cyan))
+        fileRow.addView(StudioUi.chip(this, "LOCAL", StudioUi.accent))
         fileCard.addView(fileRow)
         fileCard.background = StudioUi.shape(this, StudioUi.surface, 8, StudioUi.border)
         root.addView(fileCard)
@@ -86,7 +86,7 @@ class ScriptStudioActivity : Activity() {
         }
         editorHeader.addView(StudioUi.label(this, "코드", 13f, StudioUi.text, true),
             LinearLayout.LayoutParams(0, -2, 1f))
-        editorHeader.addView(StudioUi.label(this, "TERMUX STYLE  ·  UTF-8", 9f, StudioUi.muted))
+        editorHeader.addView(StudioUi.label(this, "SOURCE  ·  UTF-8", 9f, StudioUi.muted))
         root.addView(editorHeader)
         StudioUi.addGap(this, root, 7)
 
@@ -311,6 +311,7 @@ class ScriptStudioActivity : Activity() {
                     "오류 · ${result.durationMillis}ms\n${result.error}"
                 }
                 output.setTextColor(if (result.success) StudioUi.green else StudioUi.red)
+                StudioConsole.info(if (result.success) "Script completed in ${result.durationMillis}ms" else "Script failed: ${result.error ?: "unknown error"}")
             }
         }
     }
