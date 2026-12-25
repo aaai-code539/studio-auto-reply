@@ -28,56 +28,38 @@ jobs:
         run: |
           if [[ -z "$ANDROID_KEYSTORE_BASE64" || -z "$ANDROID_KEY_ALIAS" || -z "$ANDROID_KEYSTORE_PASSWORD" || -z "$ANDROID_KEY_PASSWORD" ]]; then
             echo "ready=false" >> "$GITHUB_OUTPUT"
-            echo "::warning::Release signing secrets are not configured. No signed release will be created."
-          else
-            echo "ready=true" >> "$GITHUB_OUTPUT"
+            echo "::error::Release signing secrets are not configured. Refusing to publish an unsigned APK."
+            exit 1
           fi
+          echo "ready=true" >> "$GITHUB_OUTPUT"
 
       - name: Set up JDK 17
-        if: steps.signing.outputs.ready == 'true'
         uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: "17"
 
       - name: Set up Gradle
-        if: steps.signing.outputs.ready == 'true'
         uses: gradle/actions/setup-gradle@v4
         with:
-          gradle-version: "8.9"
+          gradle-version: "8.11.1"
 
       - name: Decode signing keystore
-        if: steps.signing.outputs.ready == 'true'
         shell: bash
         run: |
           printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$ANDROID_KEYSTORE_PATH"
           test -s "$ANDROID_KEYSTORE_PATH"
 
-      - name: Build signed release APK
-        if: steps.signing.outputs.ready == 'true'
+      - name: Build single signed release APK
         shell: bash
-        run: |
-          if [[ "$GITHUB_REF_NAME" == *experimental* ]]; then
-            gradle :app:assembleExperimentalRelease
-          else
-            gradle :app:assembleStableRelease
-          fi
+        run: gradle :app:assembleRelease --stacktrace
 
-      - name: Create GitHub Release
-        if: steps.signing.outputs.ready == 'true'
+      - name: Create single GitHub Release
         env:
           GH_TOKEN: ${{ github.token }}
         shell: bash
         run: |
           TAG="$GITHUB_REF_NAME"
-          NOTES="Studio 자동 응답 $TAG
-
-          해당 버전의 APK입니다. 설치 후 알림 접근 권한을 허용하고, API 공급자와 키를 설정한 다음 자동 답장을 직접 활성화하세요.
-
-          카카오톡 알림 중 RemoteInput 답장 액션이 제공되는 알림만 처리할 수 있습니다. 실제 기기에서 먼저 테스트하세요."
-
-          if [[ "$TAG" == *experimental* ]]; then
-            gh release create "$TAG" app/build/outputs/apk/experimental/release/app-experimental-release.apk --title "Studio $TAG" --notes "$NOTES" --prerelease
-          else
-            gh release create "$TAG" app/build/outputs/apk/stable/release/app-stable-release.apk --title "Studio $TAG" --notes "$NOTES"
-          fi
+          gh release create "$TAG" app/build/outputs/apk/release/app-release.apk \
+            --title "STUDIO $TAG" \
+            --notes "STUDIO Developer Workspace. Includes the Workspace interface and bold Pretendard typography. One unified APK; no Stable/Experimental split."

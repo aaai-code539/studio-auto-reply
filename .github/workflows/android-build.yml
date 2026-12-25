@@ -2,7 +2,7 @@ name: Android APK Build
 
 on:
   push:
-    branches: [ main ]
+    branches: [ main, "feat/**", "fix/**" ]
     tags: [ "v*" ]
   pull_request:
     branches: [ main, feat/reference-dark-console-ui, feat/mobile-ide-ui-overhaul ]
@@ -44,7 +44,7 @@ jobs:
         run: |
           if [ -z "$ANDROID_KEYSTORE_BASE64" ] || [ -z "$ANDROID_KEY_ALIAS" ] || [ -z "$ANDROID_KEYSTORE_PASSWORD" ] || [ -z "$ANDROID_KEY_PASSWORD" ]; then
             echo "has_signing=false" >> "$GITHUB_OUTPUT"
-            echo "Release signing secrets are incomplete; building debug APKs only."
+            echo "Release signing secrets are incomplete; building debug APK only."
             exit 0
           fi
           KEYSTORE_PATH="$RUNNER_TEMP/studio-release.jks"
@@ -56,22 +56,27 @@ jobs:
           echo "ANDROID_KEY_PASSWORD=$ANDROID_KEY_PASSWORD" >> "$GITHUB_ENV"
           echo "has_signing=true" >> "$GITHUB_OUTPUT"
 
-      - name: Build Stable and Experimental debug APKs
-        run: |
-          gradle :app:assembleStableDebug :app:assembleExperimentalDebug --stacktrace
+      - name: Build debug APK
+        run: gradle :app:assembleDebug --stacktrace
 
-      - name: Build signed release APKs
+      - name: Build signed release APK
         if: steps.signing.outputs.has_signing == 'true'
-        run: |
-          gradle :app:assembleStableRelease :app:assembleExperimentalRelease --stacktrace
+        run: gradle :app:assembleRelease --stacktrace
 
-      - name: Upload APK artifacts
+      - name: Select exactly one APK
+        shell: bash
+        run: |
+          mkdir -p dist
+          if [[ "${{ steps.signing.outputs.has_signing }}" == "true" ]]; then
+            cp app/build/outputs/apk/release/app-release.apk dist/STUDIO-1.0.2.apk
+          else
+            cp app/build/outputs/apk/debug/app-debug.apk dist/STUDIO-1.0.2-DEBUG.apk
+          fi
+          test "$(find dist -maxdepth 1 -type f -name '*.apk' | wc -l)" -eq 1
+
+      - name: Upload single APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: studio-auto-reply-apks
-          path: |
-            app/build/outputs/apk/stable/debug/*.apk
-            app/build/outputs/apk/experimental/debug/*.apk
-            app/build/outputs/apk/stable/release/*.apk
-            app/build/outputs/apk/experimental/release/*.apk
+          name: studio-1.0.2-single-apk
+          path: dist/*.apk
           if-no-files-found: error

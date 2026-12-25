@@ -21,6 +21,20 @@ object StudioPrefs {
         prefs(context).edit().putBoolean("auto_reply", enabled).apply()
     }
 
+    fun botScriptEnabled(context: Context): Boolean =
+        prefs(context).getBoolean("bot_script_enabled", false)
+
+    fun setBotScriptEnabled(context: Context, enabled: Boolean) {
+        prefs(context).edit().putBoolean("bot_script_enabled", enabled).apply()
+    }
+
+    fun activeBotScriptId(context: Context): String? =
+        prefs(context).getString("active_bot_script_id", null)
+
+    fun setActiveBotScriptId(context: Context, id: String?) {
+        prefs(context).edit().putString("active_bot_script_id", id).apply()
+    }
+
     fun dataTransferConsent(context: Context): Boolean =
         prefs(context).getBoolean("data_transfer_consent", false)
 

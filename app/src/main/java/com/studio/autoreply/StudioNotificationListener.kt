@@ -31,11 +31,14 @@ class StudioNotificationListener : NotificationListenerService() {
     private var pendingCount = 0
 
     private val recent = LinkedHashMap<String, Long>()
+    private val botRuntime by lazy { MessengerBotCompatRuntime(this) }
 
     override fun onNotificationPosted(sbn: StatusBarNotification) {
-        val receivedAt = SystemClock.elapsedRealtime()
+        val receivedAt = SystemClock.elapsedRealtimeNanos()
         if (sbn.packageName != KAKAO_PACKAGE) return
-        if (!StudioPrefs.autoReply(this) || !StudioPrefs.dataTransferConsent(this)) return
+        val botMode = StudioPrefs.botScriptEnabled(this)
+        val aiMode = StudioPrefs.autoReply(this) && StudioPrefs.dataTransferConsent(this)
+        if (!botMode && !aiMode) return
 
         val notification = sbn.notification ?: return
         if (notification.flags and Notification.FLAG_GROUP_SUMMARY != 0) return
@@ -43,6 +46,8 @@ class StudioNotificationListener : NotificationListenerService() {
         val extras = notification.extras ?: return
         val title = extras.getCharSequence(Notification.EXTRA_TITLE)?.toString()?.trim()
             .orEmpty().ifBlank { "상대방" }
+        val conversationTitle = extras.getCharSequence(Notification.EXTRA_CONVERSATION_TITLE)
+            ?.toString()?.trim().orEmpty()
         val message = extractText(extras).trim()
         if (message.isBlank() || message.length > MAX_INCOMING_LENGTH) return
 
@@ -86,7 +91,9 @@ class StudioNotificationListener : NotificationListenerService() {
             action = action,
             remoteInput = remoteInput,
             receivedAt = receivedAt,
-            queuedAt = queuedAt
+            queuedAt = queuedAt,
+            room = title,
+            message = message
         )
 
         val accepted = enqueue(conversationKey, task)
@@ -97,11 +104,13 @@ class StudioNotificationListener : NotificationListenerService() {
 
         Log.d(
             TAG,
-            "event=$eventId queued receive_to_queue_ms=${queuedAt - receivedAt} " +
+            "event=$eventId queued receive_to_queue_ms=${toMillis(queuedAt - receivedAt)} " +
                 "pending=$pendingCount active_conversations=${activeConversations.size} " +
                 "workers=${executor.activeCount}"
         )
     }
+
+    private fun toMillis(nanos: Long): Double = nanos / 1_000_000.0
 
     private fun enqueue(conversationKey: String, task: PendingReply): Boolean {
         synchronized(schedulerLock) {
@@ -151,10 +160,37 @@ class StudioNotificationListener : NotificationListenerService() {
         var stage = "ai"
         Log.i(
             TAG,
-            "event=${task.eventId} started queue_wait_ms=${workerStartedAt - task.queuedAt} " +
+            "event=${task.eventId} started queue_wait_ms=${toMillis(workerStartedAt - task.queuedAt)} " +
                 "queue_remaining=$pendingCount workers=${executor.activeCount}"
         )
         try {
+            if (StudioPrefs.botScriptEnabled(this)) {
+                stage = "bot_script"
+                val scriptId = StudioPrefs.activeBotScriptId(this)
+                    ?: throw IllegalStateException("활성 MessengerBot 스크립트가 지정되지 않았습니다.")
+                val repository = ScriptRepository(this)
+                val script = repository.list().firstOrNull { it.id == scriptId }
+                    ?: throw IllegalStateException("활성 봇 스크립트를 찾을 수 없습니다.")
+                if (script.language != ScriptLanguage.JAVASCRIPT) {
+                    throw IllegalStateException("MessengerBot API1/API2는 JavaScript 스크립트만 지원합니다.")
+                }
+                val document = repository.read(script.id, script.language, script.name)
+                val result = botRuntime.dispatch(
+                    scriptId = document.id,
+                    source = document.content,
+                    room = task.room,
+                    message = task.message,
+                    sender = task.room,
+                    isGroup = false,
+                    conversationId = task.eventId
+                ) { replyText ->
+                    sendReply(task.action, task.remoteInput, replyText.take(MAX_REPLY_LENGTH))
+                }
+                if (!result.success) throw IllegalStateException(result.error ?: "봇 스크립트 실행 실패")
+                Log.i(TAG, "event=${task.eventId} bot_script_complete runtime_ms=${result.durationMillis}")
+                return
+            }
+
             if (!StudioPrefs.autoReply(this) || !StudioPrefs.dataTransferConsent(this)) {
                 Log.i(TAG, "event=${task.eventId} skipped=auto_reply_or_consent_disabled")
                 return
@@ -162,7 +198,7 @@ class StudioNotificationListener : NotificationListenerService() {
 
             val aiStartedAt = SystemClock.elapsedRealtime()
             val reply = AiClient.generateReply(this, task.incoming, task.eventId).trim()
-            val aiDuration = SystemClock.elapsedRealtime() - aiStartedAt
+            val aiDuration = SystemClock.elapsedRealtimeNanos() - aiStartedAt
             if (reply.isBlank() || !StudioPrefs.autoReply(this) || !StudioPrefs.dataTransferConsent(this)) {
                 Log.i(TAG, "event=${task.eventId} skipped=empty_or_disabled ai_ms=$aiDuration")
                 return
@@ -171,21 +207,21 @@ class StudioNotificationListener : NotificationListenerService() {
             stage = "send_submit"
             val sendStartedAt = SystemClock.elapsedRealtime()
             sendReply(task.action, task.remoteInput, reply.take(MAX_REPLY_LENGTH))
-            val sendSubmitDuration = SystemClock.elapsedRealtime() - sendStartedAt
-            val totalDuration = SystemClock.elapsedRealtime() - task.receivedAt
+            val sendSubmitDuration = SystemClock.elapsedRealtimeNanos() - sendStartedAt
+            val totalDuration = SystemClock.elapsedRealtimeNanos() - task.receivedAt
 
             Log.i(
                 TAG,
                 "event=${task.eventId} complete " +
                     "queue_wait_ms=${workerStartedAt - task.queuedAt} " +
-                    "ai_ms=$aiDuration send_submit_ms=$sendSubmitDuration " +
-                    "total_ms=$totalDuration"
+                    "ai_ms=${toMillis(aiDuration)} send_submit_ms=${toMillis(sendSubmitDuration)} " +
+                    "total_ms=${toMillis(totalDuration)}"
             )
         } catch (error: Exception) {
-            val elapsed = SystemClock.elapsedRealtime() - workerStartedAt
+            val elapsed = SystemClock.elapsedRealtimeNanos() - workerStartedAt
             Log.w(
                 TAG,
-                "event=${task.eventId} failed stage=$stage elapsed_ms=$elapsed " +
+                "event=${task.eventId} failed stage=$stage elapsed_ms=${toMillis(elapsed)} " +
                     "error=${error.javaClass.simpleName}"
             )
         }
@@ -274,7 +310,9 @@ class StudioNotificationListener : NotificationListenerService() {
         val action: Notification.Action,
         val remoteInput: RemoteInput,
         val receivedAt: Long,
-        val queuedAt: Long
+        val queuedAt: Long,
+        val room: String,
+        val message: String
     )
 
     companion object {
