@@ -31,11 +31,14 @@ class StudioNotificationListener : NotificationListenerService() {
     private var pendingCount = 0
 
     private val recent = LinkedHashMap<String, Long>()
+    private val botRuntime by lazy { MessengerBotCompatRuntime(this) }
 
     override fun onNotificationPosted(sbn: StatusBarNotification) {
         val receivedAt = SystemClock.elapsedRealtimeNanos()
         if (sbn.packageName != KAKAO_PACKAGE) return
-        if (!StudioPrefs.autoReply(this) || !StudioPrefs.dataTransferConsent(this)) return
+        val botMode = StudioPrefs.botScriptEnabled(this)
+        val aiMode = StudioPrefs.autoReply(this) && StudioPrefs.dataTransferConsent(this)
+        if (!botMode && !aiMode) return
 
         val notification = sbn.notification ?: return
         if (notification.flags and Notification.FLAG_GROUP_SUMMARY != 0) return
@@ -86,7 +89,9 @@ class StudioNotificationListener : NotificationListenerService() {
             action = action,
             remoteInput = remoteInput,
             receivedAt = receivedAt,
-            queuedAt = queuedAt
+            queuedAt = queuedAt,
+            room = title,
+            message = message
         )
 
         val accepted = enqueue(conversationKey, task)
@@ -157,6 +162,33 @@ class StudioNotificationListener : NotificationListenerService() {
                 "queue_remaining=$pendingCount workers=${executor.activeCount}"
         )
         try {
+            if (StudioPrefs.botScriptEnabled(this)) {
+                stage = "bot_script"
+                val scriptId = StudioPrefs.activeBotScriptId(this)
+                    ?: throw IllegalStateException("활성 MessengerBot 스크립트가 지정되지 않았습니다.")
+                val repository = ScriptRepository(this)
+                val script = repository.list().firstOrNull { it.id == scriptId }
+                    ?: throw IllegalStateException("활성 봇 스크립트를 찾을 수 없습니다.")
+                if (script.language != ScriptLanguage.JAVASCRIPT) {
+                    throw IllegalStateException("MessengerBot API1/API2는 JavaScript 스크립트만 지원합니다.")
+                }
+                val document = repository.read(script.id, script.language, script.name)
+                val result = botRuntime.dispatch(
+                    scriptId = document.id,
+                    source = document.content,
+                    room = task.room,
+                    message = task.message,
+                    sender = task.room,
+                    isGroup = false,
+                    conversationId = task.eventId
+                ) { replyText ->
+                    sendReply(task.action, task.remoteInput, replyText.take(MAX_REPLY_LENGTH))
+                }
+                if (!result.success) throw IllegalStateException(result.error ?: "봇 스크립트 실행 실패")
+                Log.i(TAG, "event=${task.eventId} bot_script_complete runtime_ms=${result.durationMillis}")
+                return
+            }
+
             if (!StudioPrefs.autoReply(this) || !StudioPrefs.dataTransferConsent(this)) {
                 Log.i(TAG, "event=${task.eventId} skipped=auto_reply_or_consent_disabled")
                 return
@@ -276,7 +308,9 @@ class StudioNotificationListener : NotificationListenerService() {
         val action: Notification.Action,
         val remoteInput: RemoteInput,
         val receivedAt: Long,
-        val queuedAt: Long
+        val queuedAt: Long,
+        val room: String,
+        val message: String
     )
 
     companion object {
