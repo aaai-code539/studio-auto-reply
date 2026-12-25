@@ -25,7 +25,7 @@ import java.util.LinkedHashMap
  */
 class MessengerBotCompatRuntime(context: Context) {
     private val appContext = context.applicationContext
-    private val worker = ThreadLocal.withInitial { Worker() }
+    private val worker = Worker()
 
     private class Worker {
         var scriptId: String? = null
@@ -45,7 +45,7 @@ class MessengerBotCompatRuntime(context: Context) {
         val reply: (String) -> Unit
     )
 
-    fun dispatch(
+    @Synchronized\n    fun dispatch(
         scriptId: String,
         source: String,
         room: String,
@@ -59,7 +59,7 @@ class MessengerBotCompatRuntime(context: Context) {
         val cancelled = AtomicBoolean(false)
         var cx: RhinoContext? = null
         return try {
-            val state = worker.get()
+            val state = worker
             cx = RhinoContext.enter()
             cx.optimizationLevel = -1
             cx.instructionObserverThreshold = 5_000
@@ -112,7 +112,7 @@ class MessengerBotCompatRuntime(context: Context) {
                 error.message ?: error.javaClass.simpleName
             )
         } finally {
-            worker.get().currentApi = null
+            worker.currentApi = null
             if (cx != null) RhinoContext.exit()
         }
     }
