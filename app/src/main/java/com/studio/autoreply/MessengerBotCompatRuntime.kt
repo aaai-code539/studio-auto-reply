@@ -45,7 +45,8 @@ class MessengerBotCompatRuntime(context: Context) {
         val reply: (String) -> Unit
     )
 
-    @Synchronized\n    fun dispatch(
+    @Synchronized
+    fun dispatch(
         scriptId: String,
         source: String,
         room: String,
@@ -56,7 +57,6 @@ class MessengerBotCompatRuntime(context: Context) {
         reply: (String) -> Unit
     ): DispatchResult {
         val started = SystemClock.elapsedRealtimeNanos()
-        val cancelled = AtomicBoolean(false)
         var cx: RhinoContext? = null
         return try {
             val state = worker
