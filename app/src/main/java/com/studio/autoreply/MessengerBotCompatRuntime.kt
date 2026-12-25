@@ -8,7 +8,7 @@ import org.mozilla.javascript.Script
 import org.mozilla.javascript.Scriptable
 import org.mozilla.javascript.ScriptableObject
 import org.mozilla.javascript.Undefined
-import java.util.concurrent.atomic.AtomicBoolean
+import java.util.LinkedHashMap
 
 /**
  * Persistent Rhino compatibility bridge for MessengerBot-style API1/API2 scripts.
