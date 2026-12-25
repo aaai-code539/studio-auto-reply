@@ -46,7 +46,8 @@ class StudioNotificationListener : NotificationListenerService() {
         val extras = notification.extras ?: return
         val title = extras.getCharSequence(Notification.EXTRA_TITLE)?.toString()?.trim()
             .orEmpty().ifBlank { "상대방" }
-        val conversationTitle = extras.getCharSequence(Notification.EXTRA_CONVERSATION_TITLE)\n            ?.toString()?.trim().orEmpty()\n        val message = extractText(extras).trim()
+        val conversationTitle = extras.getCharSequence(Notification.EXTRA_CONVERSATION_TITLE)
+            ?.toString()?.trim().orEmpty()\n        val message = extractText(extras).trim()
         if (message.isBlank() || message.length > MAX_INCOMING_LENGTH) return
 
         val action = findReplyAction(notification) ?: return
