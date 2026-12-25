@@ -165,6 +165,9 @@ class ScriptStudioActivity : Activity() {
         actions.addView(runButton, LinearLayout.LayoutParams(0, -2, 1f))
         actions.minimumHeight = StudioUi.dp(this, 48)
         root.addView(actions)
+        StudioUi.addGap(this, root, 5)
+        root.addView(StudioUi.action(this, "이 JavaScript를 MessengerBot으로 지정") { activateBotScript() },
+            LinearLayout.LayoutParams(-1, StudioUi.dp(this, 42)))
         setContentView(root)
     }
 
@@ -300,6 +303,25 @@ class ScriptStudioActivity : Activity() {
             output.setTextColor(StudioUi.red)
             false
         }
+    }
+
+    private fun activateBotScript() {
+        val document = current
+        if (document == null) {
+            toast("먼저 JavaScript 스크립트를 열어.")
+            return
+        }
+        if (document.language != ScriptLanguage.JAVASCRIPT) {
+            toast("MessengerBot API1/API2 호환은 JavaScript만 지원해.")
+            return
+        }
+        if (!saveCurrent()) return
+        val saved = current ?: return
+        StudioPrefs.setActiveBotScriptId(this, saved.id)
+        StudioPrefs.setBotScriptEnabled(this, true)
+        output.text = "MessengerBot 활성화 · ${saved.name}\\nAPI1 response() / API2 message listener"
+        output.setTextColor(StudioUi.green)
+        toast("이 스크립트를 MessengerBot으로 지정했어. 알림 접근 권한이 필요해.")
     }
 
     private fun runCurrent() {
