@@ -219,7 +219,7 @@ class MainActivity : Activity() {
         content.addView(section("기본 응답"))
         content.addView(infoCard(
             "로컬 빠른 명령 · AI/API 키 불필요",
-            "!ping 또는 !핑에는 pong, !help 또는 !도움말에는 명령 안내를 답장합니다. 앱 내부에서 문자열만 판별하므로 AI 네트워크 요청을 기다리지 않습니다. MessengerBot 스크립트가 켜져 있으면 사용자 스크립트가 우선합니다. 목표 처리 구간은 10~50ms이며, 실제 수신·전송 시간은 Android와 카카오톡 알림 상태에 따라 달라집니다."
+            "!ping 또는 !핑에는 pong, !help 또는 !도움말에는 명령 안내를 답장합니다. 앱 내부에서 문자열만 판별하므로 AI 네트워크 요청을 기다리지 않습니다. MessengerBot 스크립트가 켜져 있으면 사용자 스크립트가 우선합니다. 목표 처리 구간은 10~50ms이며, 실제 측정값은 워크스페이스 실행 상태에 표시됩니다. Android 알림 전달과 카카오톡의 실제 전송 완료는 이 처리 시간보다 더 걸릴 수 있습니다."
         ))
         lateinit var quickReplyButton: Button
         quickReplyButton = actionButton(
@@ -1285,7 +1285,10 @@ function response(room, msg, sender, isGroupChat, replier, imageDB) {
             "꺼짐"
         }
         val quick = if (StudioPrefs.quickRepliesEnabled(this)) "켜짐" else "꺼짐"
-        status.text = "카카오톡 알림 접근: $permission\n기본 빠른 응답: $quick\nMessengerBot API1/API2: $bot\nAI 자동 답장: $auto\nAI 데이터 전송 동의: $consent"
+        val timingText = StudioPrefs.quickReplyTiming(this)?.let {
+            "\n최근 빠른 응답: 큐 대기 ${it.first}ms · 처리 ${it.second}ms · 전체 ${it.third}ms"
+        } ?: "\n최근 빠른 응답: 측정 데이터 없음"
+        status.text = "카카오톡 알림 접근: $permission\n기본 빠른 응답: $quick\nMessengerBot API1/API2: $bot\nAI 자동 답장: $auto\nAI 데이터 전송 동의: $consent$timingText"
     }
 
     private fun showError(title: String, error: Exception) {
