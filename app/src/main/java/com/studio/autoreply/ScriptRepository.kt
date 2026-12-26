@@ -58,22 +58,29 @@ class ScriptRepository(context: Context) {
     }
 
     /**
-     * Reads the active JavaScript source and its process-local revision atomically
-     * with repository writes, allowing event handlers to reuse an unchanged source.
+     * Checks the revision and reads changed JavaScript under the same lock as writes.
+     * A null document means the caller's cached snapshot is still current.
      */
-    fun readJavaScriptSnapshot(id: String): Pair<ScriptDocument, Long> =
-        synchronized(storageLock) {
-            val file = scriptFile(id, ScriptLanguage.JAVASCRIPT)
-            require(file.isFile) { "활성 봇 스크립트를 찾을 수 없습니다." }
-            val document = ScriptDocument(
-                id = id,
-                name = id,
-                language = ScriptLanguage.JAVASCRIPT,
-                content = file.readText(Charsets.UTF_8),
-                updatedAt = file.lastModified()
-            )
-            Pair(document, revisionCounter.get())
+    fun readJavaScriptSnapshotIfChanged(
+        id: String,
+        knownRevision: Long
+    ): Pair<ScriptDocument?, Long> = synchronized(storageLock) {
+        val currentRevision = revisionCounter.get()
+        if (currentRevision == knownRevision) {
+            return@synchronized Pair(null, currentRevision)
         }
+
+        val file = scriptFile(id, ScriptLanguage.JAVASCRIPT)
+        require(file.isFile) { "활성 봇 스크립트를 찾을 수 없습니다." }
+        val document = ScriptDocument(
+            id = id,
+            name = id,
+            language = ScriptLanguage.JAVASCRIPT,
+            content = file.readText(Charsets.UTF_8),
+            updatedAt = file.lastModified()
+        )
+        Pair(document, revisionCounter.get())
+    }
 
     @Synchronized
     fun list(): List<ScriptDocument> =
@@ -125,6 +132,5 @@ class ScriptRepository(context: Context) {
         private val storageLock = Any()
         private val revisionCounter = AtomicLong(0L)
 
-        fun currentRevision(): Long = revisionCounter.get()
     }
 }
