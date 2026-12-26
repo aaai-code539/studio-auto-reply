@@ -21,8 +21,8 @@ Recognizing and storing a file is not the same as executing it. A language is ex
 
 ## Runtime rollout
 
-1. JavaScript runtime and common Bot API.
-2. Python and Lua runtimes.
+1. JavaScript execution through embedded Rhino, with a restricted standard-object scope, console logging, key-value storage hooks, and instruction-count deadline checks.
+2. MessengerBotR API1/API2 compatibility adapters and real message/event delivery. These are not implemented by the current JavaScript runtime.
 3. Kotlin and Java JVM execution/build support.
 4. C/C++ NDK toolchain and native plugin boundary.
 5. TypeScript, Go, Rust, C#, PHP, Ruby, Dart, SQL and web preview integrations.
@@ -39,7 +39,7 @@ Recognizing and storing a file is not the same as executing it. A language is ex
 
 ## Current implementation status
 
-The language registry, private script repository, runtime adapter contract, and execution manager are the initial foundation. No language runtime is registered yet, so this commit does not claim that the listed languages can already execute. Language-specific engines and editor UI remain to be implemented.
+The language registry, private script repository, runtime adapter contract, and execution manager are implemented. JavaScript can be executed from the editor using Rhino and its output appears in the console. Other listed languages are file-only until their engines are integrated. The current host bridge does not yet deliver KakaoTalk replies or MessengerBotR API1/API2 events; those require a separate notification/event adapter.
 
 ## Backend separation
 
