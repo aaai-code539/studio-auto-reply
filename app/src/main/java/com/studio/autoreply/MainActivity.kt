@@ -209,60 +209,140 @@ class MainActivity : Activity() {
 
     private fun buildCreatePage(): View {
         val content = pageContent()
-        content.addView(section("새 스크립트 만들기"))
-        content.addView(bodyText("프로젝트에 사용할 스크립트 파일을 만들고 바로 편집할 수 있습니다."))
+        content.addView(section("새 프로젝트 만들기"))
+        content.addView(bodyText("언어와 템플릿을 선택해 로컬 프로젝트를 생성합니다."))
 
-        content.addView(section("스크립트 이름"))
-        val nameInput = field("예: RPG_Bot")
-        content.addView(nameInput)
-
-        content.addView(section("프로그래밍 언어"))
-        val languagePicker = Spinner(this).apply {
-            adapter = ArrayAdapter(
-                this@MainActivity,
-                android.R.layout.simple_spinner_dropdown_item,
-                ScriptLanguage.values().map { it.displayName }
-            )
-            setPadding(dp(12), dp(8), dp(12), dp(8))
+        content.addView(section("1. 언어 선택"))
+        val runtimeNote = bodyText("JavaScript · Rhino 로컬 실행 지원").apply {
+            setTextColor(COLOR_ACCENT)
         }
-        content.addView(languagePicker, LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT, dp(52)
-        ).apply { bottomMargin = dp(12) })
+        content.addView(runtimeNote)
 
-        content.addView(actionButton("스크립트 생성하기") {
+        var selectedLanguage = ScriptLanguage.JAVASCRIPT
+        var selectedTemplate = "messenger-bot"
+        val languageButtons = LinkedHashMap<ScriptLanguage, Button>()
+        val languageGrid = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+        }
+        val languages = listOf(
+            ScriptLanguage.JAVASCRIPT, ScriptLanguage.TYPESCRIPT,
+            ScriptLanguage.PYTHON, ScriptLanguage.KOTLIN,
+            ScriptLanguage.JAVA, ScriptLanguage.LUA,
+            ScriptLanguage.C, ScriptLanguage.CPP,
+            ScriptLanguage.CSHARP, ScriptLanguage.GO,
+            ScriptLanguage.RUST
+        )
+        languages.chunked(2).forEach { pair ->
+            val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+            pair.forEach { language ->
+                val button = Button(this).apply {
+                    text = language.displayName + if (language == ScriptLanguage.JAVASCRIPT) "  · 실행" else "  · 편집"
+                    textSize = 12f
+                    isAllCaps = false
+                    minHeight = dp(48)
+                    setPadding(dp(8), dp(6), dp(8), dp(6))
+                    setOnClickListener {
+                        selectedLanguage = language
+                        languageButtons.forEach { (item, view) ->
+                            view.background = roundedBackground(
+                                if (item == selectedLanguage) COLOR_ACCENT else COLOR_CARD, 10f
+                            )
+                            view.setTextColor(if (item == selectedLanguage) COLOR_BACKGROUND else COLOR_TEXT)
+                    }
+                        runtimeNote.text = if (language == ScriptLanguage.JAVASCRIPT) {
+                            "로컬 실행 지원 · Rhino"
+                        } else {
+                            "편집 전용 · 전용 실행 엔진 미연결"
+                        }
+                        runtimeNote.setTextColor(if (language == ScriptLanguage.JAVASCRIPT) COLOR_ACCENT else COLOR_MUTED)
+                    }
+                }
+                languageButtons[language] = button
+                row.addView(button, LinearLayout.LayoutParams(0, dp(48), 1f).apply {
+                    marginEnd = dp(6)
+                    bottomMargin = dp(6)
+                })
+            }
+            if (pair.size == 1) row.addView(View(this), LinearLayout.LayoutParams(0, dp(48), 1f))
+            languageGrid.addView(row)
+        }
+        languageButtons.forEach { (language, button) ->
+            button.background = roundedBackground(if (language == selectedLanguage) COLOR_ACCENT else COLOR_CARD, 10f)
+            button.setTextColor(if (language == selectedLanguage) COLOR_BACKGROUND else COLOR_TEXT)
+        }
+        content.addView(languageGrid)
+
+        content.addView(section("2. 프로젝트 템플릿"))
+        val templateButtons = LinkedHashMap<String, Button>()
+        val templateDescriptions = listOf(
+            "messenger-bot" to "메신저 봇  ·  메시지 핸들러와 명령어 라우터",
+            "rpg-bot" to "RPG 봇  ·  플레이어 스탯, 인벤토리, 전투",
+            "automation" to "자동화 스크립트  ·  작업 유틸리티와 로그"
+        )
+        templateDescriptions.forEach { (template, label) ->
+            val button = actionButton(label) {
+                selectedTemplate = template
+                templateButtons.forEach { (key, view) ->
+                    view.background = roundedBackground(if (key == selectedTemplate) COLOR_ACCENT else COLOR_CARD, 12f)
+                    view.setTextColor(if (key == selectedTemplate) COLOR_BACKGROUND else COLOR_TEXT)
+                }
+                nameInput.setText("$template-v1")
+            }
+            templateButtons[template] = button
+            content.addView(button)
+        }
+        templateButtons.forEach { (key, button) ->
+            button.background = roundedBackground(if (key == selectedTemplate) COLOR_ACCENT else COLOR_CARD, 12f)
+            button.setTextColor(if (key == selectedTemplate) COLOR_BACKGROUND else COLOR_TEXT)
+        }
+
+        content.addView(section("3. 이름 및 저장 위치"))
+        val nameInput = field("프로젝트 이름").apply {
+            setText("messenger-bot-v1")
+            setSingleLine(true)
+        }
+        content.addView(nameInput)
+        content.addView(bodyText("저장 위치 · 앱 전용 안전 저장공간").apply {
+            setTextColor(COLOR_MUTED)
+        })
+        content.addView(bodyText("Android/data 내부 앱 전용 영역에 저장됩니다. 임의 경로 입력은 지원하지 않습니다."))
+
+        content.addView(actionButton("프로젝트 생성하기") {
             val name = nameInput.text.toString().trim()
-            val language = ScriptLanguage.values().getOrNull(languagePicker.selectedItemPosition)
             if (name.isBlank()) {
-                nameInput.error = "스크립트 이름을 입력하세요."
+                nameInput.error = "프로젝트 이름을 입력하세요."
                 return@actionButton
             }
-            if (language == null) {
-                Toast.makeText(this, "언어를 선택하세요.", Toast.LENGTH_SHORT).show()
-                return@actionButton
+            val template = when (selectedTemplate) {
+                "rpg-bot" -> when (selectedLanguage) {
+                    ScriptLanguage.JAVASCRIPT -> "// STUDIO RPG Bot\\nvar players = {};\\n\\nfunction onMessage(message) {\\n    // 플레이어 상태와 전투 로직을 작성하세요.\\n}\\n"
+                    else -> "// RPG bot template\\n"
+                }
+                "automation" -> when (selectedLanguage) {
+                    ScriptLanguage.JAVASCRIPT -> "// STUDIO Automation\\nfunction runTask() {\\n    console.log('자동화 작업 시작');\\n}\\n"
+                    else -> "// Automation template\\n"
+                }
+                else -> when (selectedLanguage) {
+                    ScriptLanguage.JAVASCRIPT -> "// STUDIO MessengerBot · Rhino\\nfunction response(room, msg, sender, isGroupChat, replier) {\\n    // 메시지 처리 로직\\n}\\n"
+                    ScriptLanguage.TYPESCRIPT -> "// STUDIO TypeScript\\nfunction onMessage(message: string): void {\\n    // 메시지 처리 로직\\n}\\n"
+                    ScriptLanguage.PYTHON -> "# STUDIO Python\\ndef on_message(message):\\n    pass\\n"
+                    ScriptLanguage.HTML -> "<!doctype html>\\n<html lang=\\\"ko\\\">\\n<head><meta charset=\\\"utf-8\\\"></head>\\n<body></body>\\n</html>\\n"
+                    ScriptLanguage.CSS -> "/* STUDIO CSS */\\n"
+                    ScriptLanguage.SQL -> "-- STUDIO SQL\\n"
+                    else -> "// $selectedLanguage template\\n"
+                }
             }
             try {
-                val template = when (language) {
-                    ScriptLanguage.JAVASCRIPT -> "// STUDIO JavaScript (Rhino)\nconsole.log('스크립트 실행 준비 완료');\n\nfunction onMessage(message) {\n    console.log(message);\n}\n"
-                    ScriptLanguage.TYPESCRIPT -> "// STUDIO TypeScript\nfunction onMessage(message: string): void {\n    // 메시지 처리 로직\n}\n"
-                    ScriptLanguage.PYTHON -> "# STUDIO Python\ndef on_message(message):\n    pass\n"
-                    ScriptLanguage.HTML -> "<!doctype html>\n<html lang=\"ko\">\n<head><meta charset=\"utf-8\"></head>\n<body>\n</body>\n</html>\n"
-                    ScriptLanguage.CSS -> "/* STUDIO CSS */\n"
-                    ScriptLanguage.SQL -> "-- STUDIO SQL\n"
-                    else -> ""
-                }
-                val document = scriptRepository.create(name, language, template)
-                Toast.makeText(this, "${language.displayName} 스크립트를 만들었습니다.", Toast.LENGTH_SHORT).show()
+                val document = scriptRepository.create(name, selectedLanguage, template)
+                Toast.makeText(this, "${document.name} 프로젝트를 만들었습니다.", Toast.LENGTH_SHORT).show()
                 showPage(2)
                 openScript(document.id, document.language, document.name)
             } catch (error: Exception) {
-                showError("스크립트 생성 실패", error)
+                showError("프로젝트 생성 실패", error)
             }
         })
-
-        content.addView(infoCard(
-            "지원 언어",
-            ScriptLanguage.values().joinToString(" · ") { it.displayName } +
-                "\n파일 생성과 편집은 가능하지만, 언어별 실행 엔진은 별도로 연결해야 합니다."
+        content.addView(bodyText(
+            "실행 엔진: JavaScript(Rhino)만 지원합니다. 다른 언어는 파일 생성과 편집이 가능하며, 실행에는 별도 런타임이 필요합니다."
         ))
         return wrapPage(content)
     }
