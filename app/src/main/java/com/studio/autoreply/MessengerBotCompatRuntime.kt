@@ -26,7 +26,6 @@ class MessengerBotCompatRuntime {
     private val listeners = LinkedHashMap<String, MutableList<org.mozilla.javascript.Function>>()
     private var currentApi: EventApi? = null
     private var commandPrefix: String? = null
-    private var commandPrefix: String? = null
 
     @Synchronized
     fun dispatch(
@@ -123,7 +122,6 @@ class MessengerBotCompatRuntime {
 
         val eventConstants = cx.newObject(target)
         ScriptableObject.putProperty(eventConstants, "MESSAGE", "message")
-        ScriptableObject.putProperty(eventConstants, "COMMAND", "command")
         ScriptableObject.putProperty(eventConstants, "COMMAND", "command")
         ScriptableObject.putProperty(target, "Event", eventConstants)
 
