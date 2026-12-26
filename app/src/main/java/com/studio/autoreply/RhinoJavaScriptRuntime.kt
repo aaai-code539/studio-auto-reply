@@ -36,9 +36,9 @@ class RhinoJavaScriptRuntime : ScriptRuntime {
                     cx.languageVersion = Context.VERSION_1_8
                     cx.optimizationLevel = -1
                     cx.instructionObserverThreshold = 1_000
-                    cx.classShutter = object : ClassShutter {
+                    cx.setClassShutter(object : ClassShutter {
                         override fun visibleToScripts(fullClassName: String): Boolean = false
-                    }
+                    })
 
                     val scope = cx.initSafeStandardObjects()
                     installHostApi(scope, api, output)
@@ -55,7 +55,7 @@ class RhinoJavaScriptRuntime : ScriptRuntime {
                         Context.toString(result)
                     }
                     val logs = output.toString()
-                    ScriptExecutionResult(
+                    return ScriptExecutionResult(
                         success = true,
                         output = listOf(logs, returned).filter { it.isNotBlank() }
                             .joinToString("\n").take(MAX_OUTPUT_CHARS)
@@ -149,17 +149,13 @@ class RhinoJavaScriptRuntime : ScriptRuntime {
         private val deadlineNanos: Long,
         private val cancelled: AtomicBoolean
     ) : ContextFactory() {
-        override fun observeInstructionCount(
-            cx: Context,
-            scope: Scriptable,
-            instructionCount: Int
-        ) {
+        override fun observeInstructionCount(cx: Context, instructionCount: Int) {
             if (cancelled.get()) throw CancellationException()
             if (System.nanoTime() >= deadlineNanos) throw ScriptDeadlineExceeded()
         }
     }
 
-    private class ScriptDeadlineExceeded : RuntimeException()
+    private class ScriptDeadlineExceeded : Error()
 
     private companion object {
         const val MAX_OUTPUT_CHARS = 8_000
