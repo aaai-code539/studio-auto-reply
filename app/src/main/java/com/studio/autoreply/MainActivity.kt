@@ -312,10 +312,11 @@ class MainActivity : Activity() {
                 "카카오톡 AI 자동 답장에만 사용됩니다. API 키는 기기 내에서 암호화해 보관합니다."
         ))
 
-        val toggleAiSettings = actionButton("AI 통합 설정 열기") {
+        val toggleAiSettings = actionButton("AI 통합 설정 열기") {}
+        toggleAiSettings.setOnClickListener {
             val expanded = aiSettings.visibility != View.VISIBLE
             aiSettings.visibility = if (expanded) View.VISIBLE else View.GONE
-            (it as Button).text = if (expanded) "AI 통합 설정 닫기" else "AI 통합 설정 열기"
+            toggleAiSettings.text = if (expanded) "AI 통합 설정 닫기" else "AI 통합 설정 열기"
         }
         content.addView(toggleAiSettings)
         content.addView(aiSettings)
