@@ -389,10 +389,10 @@ class MainActivity : Activity() {
                 val outputText = result.output.ifBlank { "(출력 없음)" }
                 consoleOutputView.text = buildString {
                     append("[$statusText] ${document.name} · ${result.durationMillis}ms")
-                    append("\\n")
+                    append("\n")
                     append(outputText)
                     if (!result.error.isNullOrBlank()) {
-                        append("\\n\\n오류: ")
+                        append("\n\n오류: ")
                         append(result.error)
                     }
                 }
@@ -480,12 +480,6 @@ class MainActivity : Activity() {
             }
         })
         return wrapPage(content)
-    }
-
-    override fun onDestroy() {
-        if (::scriptExecutionManager.isInitialized) scriptExecutionManager.shutdown()
-        benchmarkExecutor.shutdownNow()
-        super.onDestroy()
     }
 
     private fun showPage(index: Int) {
@@ -747,6 +741,7 @@ class MainActivity : Activity() {
         (value * resources.displayMetrics.density + 0.5f).toInt()
 
     override fun onDestroy() {
+        if (::scriptExecutionManager.isInitialized) scriptExecutionManager.shutdown()
         benchmarkExecutor.shutdownNow()
         super.onDestroy()
     }
