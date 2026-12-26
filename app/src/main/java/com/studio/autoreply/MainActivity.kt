@@ -410,14 +410,9 @@ class MainActivity : Activity() {
                 override fun onItemSelected(
                     parent: android.widget.AdapterView<*>?, view: View?, position: Int, id: Long
                 ) {
-                    if (::editorFileTitle.isInitialized && ::editorContent.isInitialized && activeDocument?.language != ScriptLanguage.values().getOrNull(position)) {
-                        activeDocument = null
-                        editorFileTitle.text = "파일을 선택하세요"
-                        editorContent.setText("")
-                        editorContent.isEnabled = false
-                        updateEditorStatus(false)
-                        refreshScriptList(root)
-                    }
+                    // 언어 선택은 파일 탐색기 필터만 변경한다.
+                    // 열려 있는 문서와 편집 중인 내용은 그대로 유지한다.
+                    refreshScriptList(root)
                 }
             }
         }
