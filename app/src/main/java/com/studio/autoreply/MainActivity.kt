@@ -6,6 +6,7 @@ import android.content.ComponentName
 import android.content.Intent
 import android.net.Uri
 import android.graphics.Color
+import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
 import android.os.SystemClock
 import android.provider.Settings
@@ -74,7 +75,7 @@ class MainActivity : Activity() {
             orientation = LinearLayout.VERTICAL
             val sideInset = dp(if (resources.configuration.screenWidthDp >= 600) 28 else 16)
             setPadding(sideInset, dp(12), sideInset, dp(10))
-            setBackgroundColor(COLOR_SURFACE)
+            background = roundedBackground(COLOR_SURFACE, 0f, 0f, 18f, 18f)
         }
         header.addView(TextView(this).apply {
             text = "STUDIO"
@@ -134,7 +135,7 @@ class MainActivity : Activity() {
         content.addView(section("실행 상태"))
         status = bodyText("")
         status.setPadding(dp(14), dp(14), dp(14), dp(14))
-        status.setBackgroundColor(COLOR_CARD)
+        status.background = roundedBackground(COLOR_CARD, 16f)
         content.addView(status)
 
         content.addView(section("빠른 작업"))
@@ -308,7 +309,7 @@ class MainActivity : Activity() {
     private fun pageContent() = LinearLayout(this).apply {
         orientation = LinearLayout.VERTICAL
         val sideInset = dp(if (resources.configuration.screenWidthDp >= 600) 28 else 16)
-        setPadding(sideInset, dp(10), sideInset, dp(20))
+        setPadding(sideInset, dp(14), sideInset, dp(24))
     }
 
     private fun wrapPage(content: LinearLayout): View =
@@ -322,7 +323,7 @@ class MainActivity : Activity() {
         textSize = 17f
         setTextColor(COLOR_ACCENT)
         setTypeface(null, android.graphics.Typeface.BOLD)
-        setPadding(0, dp(16), 0, dp(8))
+        setPadding(0, dp(20), 0, dp(10))
     }
 
     private fun bodyText(value: String) = TextView(this).apply {
@@ -335,8 +336,8 @@ class MainActivity : Activity() {
     private fun infoCard(title: String, description: String) =
         LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(14), dp(12), dp(14), dp(12))
-            setBackgroundColor(COLOR_CARD)
+            setPadding(dp(16), dp(14), dp(16), dp(14))
+            background = roundedBackground(COLOR_CARD, 16f)
             addView(TextView(this@MainActivity).apply {
                 text = title
                 textSize = 14f
@@ -360,8 +361,8 @@ class MainActivity : Activity() {
         textSize = 14f
         setTextColor(Color.WHITE)
         setHintTextColor(COLOR_MUTED)
-        setPadding(dp(12), dp(9), dp(12), dp(9))
-        setBackgroundColor(COLOR_CARD)
+        setPadding(dp(14), dp(12), dp(14), dp(12))
+        background = roundedBackground(COLOR_CARD, 12f)
         layoutParams = LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
         ).apply { bottomMargin = dp(8) }
@@ -370,9 +371,12 @@ class MainActivity : Activity() {
     private fun actionButton(label: String, action: () -> Unit) = Button(this).apply {
         text = label
         textSize = 13f
-        minHeight = dp(48)
+        minHeight = dp(50)
+        isAllCaps = false
+        letterSpacing = 0f
+        setPadding(dp(16), dp(10), dp(16), dp(10))
         setOnClickListener { action() }
-        backgroundTintList = android.content.res.ColorStateList.valueOf(COLOR_ACCENT)
+        background = roundedBackground(COLOR_ACCENT, 14f)
         setTextColor(0xFF202712.toInt())
         layoutParams = LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
@@ -536,6 +540,15 @@ class MainActivity : Activity() {
             .setPositiveButton("확인", null)
             .show()
     }
+
+    private fun roundedBackground(color: Int, radiusDp: Float, topLeftDp: Float = radiusDp, topRightDp: Float = radiusDp): GradientDrawable =
+        GradientDrawable().apply {
+            setColor(color)
+            val tl = dp(topLeftDp.toInt()).toFloat()
+            val tr = dp(topRightDp.toInt()).toFloat()
+            val radius = dp(radiusDp.toInt()).toFloat()
+            cornerRadii = floatArrayOf(tl, tl, tr, tr, radius, radius, radius, radius)
+        }
 
     private fun dp(value: Int): Int =
         (value * resources.displayMetrics.density + 0.5f).toInt()
