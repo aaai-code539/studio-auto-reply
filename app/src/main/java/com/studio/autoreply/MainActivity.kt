@@ -207,12 +207,12 @@ class MainActivity : Activity() {
             }
             try {
                 val template = when (language) {
-                    ScriptLanguage.JAVASCRIPT -> "// STUDIO JavaScript\\nfunction onMessage(message) {\\n    // 메시지 처리 로직\\n}\\n"
-                    ScriptLanguage.TYPESCRIPT -> "// STUDIO TypeScript\\nfunction onMessage(message: string): void {\\n    // 메시지 처리 로직\\n}\\n"
-                    ScriptLanguage.PYTHON -> "# STUDIO Python\\ndef on_message(message):\\n    pass\\n"
-                    ScriptLanguage.HTML -> "<!doctype html>\\n<html lang=\\"ko\\">\\n<head><meta charset=\\"utf-8\\"></head>\\n<body>\\n</body>\\n</html>\\n"
-                    ScriptLanguage.CSS -> "/* STUDIO CSS */\\n"
-                    ScriptLanguage.SQL -> "-- STUDIO SQL\\n"
+                    ScriptLanguage.JAVASCRIPT -> "// STUDIO JavaScript\nfunction onMessage(message) {\n    // 메시지 처리 로직\n}\n"
+                    ScriptLanguage.TYPESCRIPT -> "// STUDIO TypeScript\nfunction onMessage(message: string): void {\n    // 메시지 처리 로직\n}\n"
+                    ScriptLanguage.PYTHON -> "# STUDIO Python\ndef on_message(message):\n    pass\n"
+                    ScriptLanguage.HTML -> "<!doctype html>\n<html lang=\"ko\">\n<head><meta charset=\"utf-8\"></head>\n<body>\n</body>\n</html>\n"
+                    ScriptLanguage.CSS -> "/* STUDIO CSS */\n"
+                    ScriptLanguage.SQL -> "-- STUDIO SQL\n"
                     else -> ""
                 }
                 val document = scriptRepository.create(name, language, template)
@@ -227,7 +227,7 @@ class MainActivity : Activity() {
         content.addView(infoCard(
             "지원 언어",
             ScriptLanguage.values().joinToString(" · ") { it.displayName } +
-                "\\n파일 생성과 편집은 가능하지만, 언어별 실행 엔진은 별도로 연결해야 합니다."
+                "\n파일 생성과 편집은 가능하지만, 언어별 실행 엔진은 별도로 연결해야 합니다."
         ))
         return wrapPage(content)
     }
