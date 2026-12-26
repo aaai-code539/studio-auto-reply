@@ -232,7 +232,7 @@ class MainActivity : Activity() {
         content.addView(section("프로젝트 구성"))
         content.addView(infoCard(
             "메신저 연동",
-            "Android 알림 리스너와 RemoteInput 답장 액션을 사용합니다. 답장 액션이 포함된 카카오톡 알림만 처리할 수 있습니다."
+            "Android 알림 리스너와 RemoteInput 답장 액션을 사용합니다. 알림 이벤트로 스크립트를 실행합니다. 실제 답장은 카카오톡 알림에 RemoteInput 답장 액션이 제공될 때만 가능합니다."
         ))
         content.addView(infoCard(
             "스크립트 작업공간",
@@ -354,11 +354,24 @@ class MainActivity : Activity() {
                     else -> "// Automation template\\n"
                 }
                 "messenger-bot-api2" -> when (selectedLanguage) {
-                    ScriptLanguage.JAVASCRIPT -> "// STUDIO MessengerBot API2 · Rhino ES5\\nvar bot = BotManager.getCurrentBot();\\n\\nfunction onMessage(msg) {\\n    if (msg.content === \"/ping\") {\\n        msg.reply(\"pong\");\\n    }\\n}\\nbot.addListener(Event.MESSAGE, onMessage);\\n"
+                    ScriptLanguage.JAVASCRIPT -> """// STUDIO MessengerBot API2 · Rhino ES5
+var bot = BotManager.getCurrentBot();
+
+function onMessage(msg) {
+    if (msg.content === "/ping") {
+        msg.reply("pong");
+    }
+}
+bot.addListener(Event.MESSAGE, onMessage);
+"""
                     else -> "// MessengerBot API2는 JavaScript(Rhino)에서 지원합니다.\\n"
                 }
                 else -> when (selectedLanguage) {
-                    ScriptLanguage.JAVASCRIPT -> "// STUDIO MessengerBot API1 · Rhino ES5\\nfunction response(room, msg, sender, isGroupChat, replier, imageDB) {\\n    // 메시지 처리 로직\\n}\\n"
+                    ScriptLanguage.JAVASCRIPT -> """// STUDIO MessengerBot API1 · Rhino ES5
+function response(room, msg, sender, isGroupChat, replier, imageDB) {
+    // 메시지 처리 로직
+}
+"""
                     ScriptLanguage.TYPESCRIPT -> "// STUDIO TypeScript\\nfunction onMessage(message: string): void {\\n    // 메시지 처리 로직\\n}\\n"
                     ScriptLanguage.PYTHON -> "# STUDIO Python\\ndef on_message(message):\\n    pass\\n"
                     ScriptLanguage.HTML -> "<!doctype html>\\n<html lang=\\\"ko\\\">\\n<head><meta charset=\\\"utf-8\\\"></head>\\n<body></body>\\n</html>\\n"
