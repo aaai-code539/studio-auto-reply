@@ -26,6 +26,7 @@ class MessengerBotCompatRuntime {
     private val listeners = LinkedHashMap<String, MutableList<org.mozilla.javascript.Function>>()
     private var currentApi: EventApi? = null
     private var commandPrefix: String? = null
+    private var commandPrefix: String? = null
 
     @Synchronized
     fun dispatch(
@@ -80,8 +81,8 @@ class MessengerBotCompatRuntime {
                         .split(Regex("\\s+")).filter { it.isNotBlank() }
                     if (parts.isNotEmpty()) {
                         ScriptableObject.putProperty(event, "command", parts.first())
-                        val args = cx.newArray(activeScope, parts.drop(1).map { it as Any? }.toTypedArray())
-                        ScriptableObject.putProperty(event, "args", args)
+                        val commandArgs = cx.newArray(activeScope, parts.drop(1).map { it as Any? }.toTypedArray())
+                        ScriptableObject.putProperty(event, "args", commandArgs)
                         listeners["command"]?.toList().orEmpty().forEach { callback ->
                             callback.call(cx, activeScope, activeScope, arrayOf(event))
                         }
@@ -121,6 +122,7 @@ class MessengerBotCompatRuntime {
 
         val eventConstants = cx.newObject(target)
         ScriptableObject.putProperty(eventConstants, "MESSAGE", "message")
+        ScriptableObject.putProperty(eventConstants, "COMMAND", "command")
         ScriptableObject.putProperty(eventConstants, "COMMAND", "command")
         ScriptableObject.putProperty(target, "Event", eventConstants)
 
