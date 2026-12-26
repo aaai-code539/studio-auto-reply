@@ -41,7 +41,8 @@ class MessengerBotCompatRuntime {
         val started = SystemClock.elapsedRealtimeNanos()
         var cx: RhinoContext? = null
         return try {
-            cx = RhinoContext.enter()
+            val deadline = System.nanoTime() + MAX_EXECUTION_MS * 1_000_000L
+            cx = DeadlineContextFactory(deadline).enterContext()
             cx.optimizationLevel = -1
             cx.instructionObserverThreshold = INSTRUCTION_OBSERVER_THRESHOLD
             cx.setClassShutter { false }
@@ -201,6 +202,16 @@ class MessengerBotCompatRuntime {
                 callback(args)
         }
 
+    private class DeadlineContextFactory(
+        private val deadlineNanos: Long
+    ) : org.mozilla.javascript.ContextFactory() {
+        override fun observeInstructionCount(cx: RhinoContext, instructionCount: Int) {
+            if (System.nanoTime() >= deadlineNanos) {
+                throw IllegalStateException("MessengerBot 스크립트 실행 시간이 초과되었습니다.")
+            }
+        }
+    }
+
     data class DispatchResult(val success: Boolean, val durationMillis: Double, val error: String? = null)
 
     private companion object {
@@ -208,5 +219,6 @@ class MessengerBotCompatRuntime {
         const val MAX_LOG_LENGTH = 2_000
         const val MAX_LISTENERS = 64
         const val INSTRUCTION_OBSERVER_THRESHOLD = 5_000
+        const val MAX_EXECUTION_MS = 5_000L
     }
 }
