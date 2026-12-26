@@ -40,10 +40,16 @@ class MainActivity : Activity() {
     private lateinit var scriptRepository: ScriptRepository
     private lateinit var scriptExecutionManager: ScriptExecutionManager
     private lateinit var consoleOutputView: TextView
+    private val COLOR_WARNING = 0xFFFBBF24.toInt()
     private lateinit var editorContent: EditText
     private lateinit var editorFileTitle: TextView
     private lateinit var editorLanguagePicker: Spinner
     private lateinit var editorFileList: LinearLayout
+    private lateinit var editorExplorer: LinearLayout
+    private lateinit var editorLineNumbers: TextView
+    private lateinit var editorSaveStatus: TextView
+    private lateinit var editorCursorStatus: TextView
+    private lateinit var editorMiniConsole: TextView
     private var activeDocument: ScriptDocument? = null
     private val scriptValues = ConcurrentHashMap<String, String>()
     private val pages = LinkedHashMap<Int, View>()
@@ -348,81 +354,213 @@ class MainActivity : Activity() {
     }
 
     private fun buildEditorPage(): View {
-        val content = pageContent()
-        content.addView(section("코드 에디터"))
-        content.addView(bodyText("언어를 먼저 선택하고 파일을 열어 이 화면에서 바로 편집·저장·실행합니다."))
+        val root = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setBackgroundColor(COLOR_BACKGROUND)
+            setPadding(dp(10), dp(8), dp(10), dp(8))
+        }
 
-        content.addView(section("코딩 언어"))
+        val toolbar = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        toolbar.addView(actionButton("‹") { showPage(0) }, LinearLayout.LayoutParams(dp(42), dp(44)))
+        toolbar.addView(actionButton("☷") {
+            editorExplorer.visibility =
+                if (editorExplorer.visibility == View.VISIBLE) View.GONE else View.VISIBLE
+        }, LinearLayout.LayoutParams(dp(42), dp(44)).apply { marginStart = dp(5) })
+
+        val titleColumn = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(8), 0, dp(4), 0)
+        }
+        editorFileTitle = TextView(this).apply {
+            text = "파일을 선택하세요"
+            textSize = 12f
+            setTextColor(COLOR_TEXT)
+            typeface = android.graphics.Typeface.MONOSPACE
+            maxLines = 1
+            ellipsize = android.text.TextUtils.TruncateAt.MIDDLE
+        }
+        titleColumn.addView(editorFileTitle)
         editorLanguagePicker = Spinner(this).apply {
             adapter = ArrayAdapter(
                 this@MainActivity,
                 android.R.layout.simple_spinner_dropdown_item,
                 ScriptLanguage.values().map { it.displayName }
             )
-            setPadding(dp(12), dp(8), dp(12), dp(8))
+            setPadding(0, 0, 0, 0)
             onItemSelectedListener = object : android.widget.AdapterView.OnItemSelectedListener {
                 override fun onNothingSelected(parent: android.widget.AdapterView<*>?) = Unit
                 override fun onItemSelected(
                     parent: android.widget.AdapterView<*>?, view: View?, position: Int, id: Long
                 ) {
-                    if (::editorFileTitle.isInitialized) {
+                    if (::editorFileTitle.isInitialized && activeDocument?.language != ScriptLanguage.values().getOrNull(position)) {
                         activeDocument = null
                         editorFileTitle.text = "파일을 선택하세요"
                         editorContent.setText("")
-                        refreshScriptList(content)
+                        editorContent.isEnabled = false
+                        updateEditorStatus(false)
+                        refreshScriptList(root)
                     }
                 }
             }
         }
-        content.addView(editorLanguagePicker, LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT, dp(54)
-        ).apply { bottomMargin = dp(10) })
+        titleColumn.addView(editorLanguagePicker)
+        toolbar.addView(titleColumn, LinearLayout.LayoutParams(0, dp(48), 1f))
 
-        content.addView(section("프로젝트 파일"))
-        content.addView(actionButton("파일 목록 새로고침") { refreshScriptList(content) })
-        editorFileList = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        content.addView(editorFileList)
-        content.addView(section("편집기"))
-        editorFileTitle = bodyText("파일을 선택하세요").apply {
-            setTextColor(COLOR_ACCENT)
-            setTypeface(null, android.graphics.Typeface.BOLD)
+        toolbar.addView(actionButton("저장") { saveActiveScript() }, LinearLayout.LayoutParams(dp(62), dp(44)))
+        toolbar.addView(actionButton("▶") { runActiveScript() }, LinearLayout.LayoutParams(dp(48), dp(44)).apply {
+            marginStart = dp(5)
+        })
+        root.addView(toolbar)
+
+        editorExplorer = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            visibility = View.GONE
+            setPadding(dp(8), dp(8), dp(8), dp(8))
+            background = roundedBackground(COLOR_CARD, 12f)
         }
-        content.addView(editorFileTitle)
+        editorExplorer.addView(TextView(this).apply {
+            text = "프로젝트 파일"
+            textSize = 12f
+            setTextColor(COLOR_MUTED)
+        })
+        editorFileList = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        editorExplorer.addView(editorFileList)
+        editorExplorer.addView(actionButton("파일 목록 새로고침") { refreshScriptList(root) })
+        root.addView(editorExplorer, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+        ).apply { bottomMargin = dp(6) })
+
+        val editorArea = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            background = roundedBackground(COLOR_CARD, 10f)
+        }
+        editorLineNumbers = TextView(this).apply {
+            text = "1"
+            textSize = 12f
+            typeface = android.graphics.Typeface.MONOSPACE
+            setTextColor(COLOR_MUTED)
+            gravity = Gravity.TOP or Gravity.END
+            setPadding(dp(8), dp(12), dp(8), dp(12))
+            setBackgroundColor(0xFF151F2E.toInt())
+        }
+        editorArea.addView(editorLineNumbers, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.MATCH_PARENT
+        ))
         editorContent = EditText(this).apply {
             setText("")
             gravity = Gravity.TOP or Gravity.START
-            minLines = 15
-            textSize = 13f
+            textSize = 12f
             typeface = android.graphics.Typeface.MONOSPACE
             setTextColor(COLOR_TEXT)
             setHintTextColor(COLOR_MUTED)
-            hint = "왼쪽 파일 목록에서 파일을 선택하세요"
+            hint = "파일 탐색기에서 파일을 선택하세요"
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE or
                 InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
-            setPadding(dp(14), dp(14), dp(14), dp(14))
-            background = roundedBackground(COLOR_CARD, 12f)
+            setHorizontallyScrolling(true)
+            setPadding(dp(10), dp(12), dp(10), dp(12))
+            background = android.graphics.drawable.ColorDrawable(Color.TRANSPARENT)
+            isEnabled = false
+            addTextChangedListener(object : android.text.TextWatcher {
+                override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
+                override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
+                    updateEditorLineNumbers()
+                    if (activeDocument != null) updateEditorStatus(true)
+                }
+                override fun afterTextChanged(s: android.text.Editable?) = Unit
+            })
+            setOnKeyListener { _, keyCode, event ->
+                if (keyCode == android.view.KeyEvent.KEYCODE_TAB &&
+                    event.action == android.view.KeyEvent.ACTION_DOWN && isEnabled
+                ) {
+                    val start = selectionStart.coerceAtLeast(0)
+                    val end = selectionEnd.coerceAtLeast(start)
+                    text?.replace(start, end, "  ")
+                    setSelection(start + 2)
+                    true
+                } else false
+            }
         }
-        content.addView(editorContent, LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT, dp(320)
-        ).apply { bottomMargin = dp(10) })
-        val editorActions = LinearLayout(this).apply {
+        editorArea.addView(editorContent, LinearLayout.LayoutParams(
+            0, ViewGroup.LayoutParams.MATCH_PARENT, 1f
+        ))
+        root.addView(editorArea, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f
+        ).apply { topMargin = dp(8) })
+
+        val statusStrip = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(8), dp(6), dp(8), dp(6))
+            setBackgroundColor(0xFF151F2E.toInt())
         }
-        editorActions.addView(actionButton("저장") { saveActiveScript() }, LinearLayout.LayoutParams(0, dp(50), 1f))
-        editorActions.addView(actionButton("실행") { runActiveScript() }, LinearLayout.LayoutParams(0, dp(50), 1f).apply {
-            marginStart = dp(8)
-        })
-        content.addView(editorActions)
-        content.addView(section("실행 출력"))
-        consoleOutputView = bodyText("실행 기록 없음").apply {
-            setPadding(dp(12), dp(12), dp(12), dp(12))
-            background = roundedBackground(COLOR_CARD, 12f)
+        editorCursorStatus = TextView(this).apply {
+            text = "Ln 1 · 2 Spaces"
+            textSize = 10f
+            setTextColor(COLOR_MUTED)
+        }
+        statusStrip.addView(editorCursorStatus, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        editorSaveStatus = TextView(this).apply {
+            text = "저장됨"
+            textSize = 10f
+            setTextColor(COLOR_MUTED)
+        }
+        statusStrip.addView(editorSaveStatus)
+        root.addView(statusStrip)
+
+        val consoleHeader = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(4), dp(8), dp(4), dp(5))
+        }
+        consoleHeader.addView(TextView(this).apply {
+            text = "⌘  콘솔 출력"
+            textSize = 12f
+            setTextColor(COLOR_ACCENT)
+        }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        consoleHeader.addView(actionButton("지우기") {
+            editorMiniConsole.text = "실행 기록 없음"
+        }, LinearLayout.LayoutParams(dp(70), dp(36)))
+        root.addView(consoleHeader)
+        editorMiniConsole = TextView(this).apply {
+            text = "에디터 준비 완료 · JavaScript 파일을 열어 실행하세요."
+            textSize = 10f
             typeface = android.graphics.Typeface.MONOSPACE
+            setTextColor(COLOR_TEXT)
+            setPadding(dp(10), dp(8), dp(10), dp(8))
+            maxLines = 4
+            background = roundedBackground(COLOR_CARD, 8f)
         }
-        content.addView(consoleOutputView)
-        refreshScriptList(content)
-        return wrapPage(content)
+        root.addView(editorMiniConsole, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, dp(76)
+        ))
+
+        refreshScriptList(root)
+        updateEditorLineNumbers()
+        updateEditorStatus(false)
+        return root
+    }
+
+    private fun updateEditorLineNumbers() {
+        if (!::editorContent.isInitialized || !::editorLineNumbers.isInitialized) return
+        val lineCount = editorContent.text.toString().count { it == '\\n' } + 1
+        editorLineNumbers.text = (1..lineCount).joinToString("\\n")
+    }
+
+    private fun updateEditorStatus(dirty: Boolean) {
+        if (::editorSaveStatus.isInitialized) {
+            editorSaveStatus.text = if (dirty) "수정됨 · 미저장" else "저장됨"
+            editorSaveStatus.setTextColor(if (dirty) COLOR_WARNING else COLOR_MUTED)
+        }
+        if (::editorCursorStatus.isInitialized && ::editorContent.isInitialized) {
+            val cursor = editorContent.selectionStart.coerceAtLeast(0)
+            val beforeCursor = editorContent.text.toString().take(cursor)
+            val line = beforeCursor.count { it == '\\n' } + 1
+            val column = beforeCursor.length - (beforeCursor.lastIndexOf('\\n') + 1) + 1
+            editorCursorStatus.text = "Ln $line, Col $column · 2 Spaces"
+        }
     }
 
     private fun refreshScriptList(content: LinearLayout) {
@@ -455,6 +593,7 @@ class MainActivity : Activity() {
         }
         try {
             activeDocument = scriptRepository.save(document.copy(content = editorContent.text.toString()))
+            updateEditorStatus(false)
             Toast.makeText(this, "저장했습니다.", Toast.LENGTH_SHORT).show()
         } catch (error: Exception) {
             showError("저장 실패", error)
@@ -469,6 +608,7 @@ class MainActivity : Activity() {
         try {
             val saved = scriptRepository.save(document.copy(content = editorContent.text.toString()))
             activeDocument = saved
+            updateEditorStatus(false)
             executeScript(saved)
         } catch (error: Exception) {
             showError("실행 준비 실패", error)
@@ -482,7 +622,10 @@ class MainActivity : Activity() {
             editorLanguagePicker.setSelection(ScriptLanguage.values().indexOf(language))
             editorFileTitle.text = "${document.name}.${language.fileExtension}  ·  ${language.displayName}"
             editorContent.setText(document.content)
+            editorContent.isEnabled = true
             editorContent.setSelection(editorContent.text.length)
+            updateEditorLineNumbers()
+            updateEditorStatus(false)
             showPage(2)
         } catch (error: Exception) {
             showError("파일 열기 실패", error)
