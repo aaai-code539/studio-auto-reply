@@ -194,11 +194,13 @@ class StudioNotificationListener : NotificationListenerService() {
                 val input = task.remoteInput ?: return
                 sendReply(replyAction, input, quickReply)
                 val fastPathMillis = SystemClock.elapsedRealtime() - workerStartedAt
+                val queueWaitMillis = workerStartedAt - task.queuedAt
                 val totalMillis = SystemClock.elapsedRealtime() - task.receivedAt
+                StudioPrefs.setQuickReplyTiming(this, queueWaitMillis, fastPathMillis, totalMillis)
                 Log.i(
                     TAG,
                     "event=${task.eventId} complete path=local_quick_reply " +
-                        "handler_ms=$fastPathMillis total_ms=$totalMillis"
+                        "queue_wait_ms=$queueWaitMillis handler_ms=$fastPathMillis total_ms=$totalMillis"
                 )
                 return
             }
