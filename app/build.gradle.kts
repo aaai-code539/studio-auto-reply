@@ -11,8 +11,8 @@ android {
         applicationId = "com.studio.autoreply"
         minSdk = 26
         targetSdk = 35
-        versionCode = 1
-        versionName = "1.0"
+        versionCode = 3
+        versionName = "1.0.2"
     }
 
     flavorDimensions += "channel"
@@ -20,7 +20,7 @@ android {
         create("stable") {
             dimension = "channel"
             applicationId = "com.studio.autoreply"
-            versionName = "1.0"
+            versionName = "1.0.2"
             buildConfigField("String", "CHANNEL_NAME", "\"Stable\"")
         }
         create("experimental") {
