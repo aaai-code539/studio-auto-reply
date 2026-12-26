@@ -227,6 +227,14 @@ class MainActivity : Activity() {
             Toast.makeText(this, "MessengerBot 실행을 중지했습니다.", Toast.LENGTH_SHORT).show()
         })
 
+        content.addView(section("자동화 도구"))
+        content.addView(infoCard(
+            "스크립트 유틸리티",
+            "자동화 스크립트를 만들고 편집한 뒤 실행할 수 있습니다. 실행 결과와 오류 기록은 콘솔에서 확인합니다."
+        ))
+        content.addView(actionButton("자동화 스크립트 만들기") { showPage(1) })
+        content.addView(actionButton("실행 로그 및 오류 확인") { showPage(3) })
+
         content.addView(section("프로젝트 구성"))
         content.addView(infoCard(
             "메신저 연동",
@@ -310,11 +318,14 @@ class MainActivity : Activity() {
             setText("messenger-bot-v1")
             setSingleLine(true)
         }
+        val templatePreview = infoCard(
+            "선택한 템플릿 · MessengerBot API1",
+            "response(room, msg, sender, isGroupChat, replier, imageDB) 진입점이 포함된 JavaScript 스크립트를 생성합니다."
+        )
         val templateDescriptions = listOf(
-            "messenger-bot" to "메신저 봇 API1  ·  response() 호환",
-            "messenger-bot-api2" to "메신저 봇 API2  ·  message 이벤트",
-            "introduction" to "소개  ·  프로젝트와 스크립트 설명",
-            "automation" to "자동화 스크립트  ·  작업 유틸리티와 로그"
+            "messenger-bot" to "MessengerBot API1",
+            "messenger-bot-api2" to "MessengerBot API2",
+            "introduction" to "프로젝트 소개 문서"
         )
         templateDescriptions.forEach { (template, label) ->
             val button = actionButton(label) {
@@ -324,10 +335,23 @@ class MainActivity : Activity() {
                     view.setTextColor(if (key == selectedTemplate) COLOR_BACKGROUND else COLOR_TEXT)
                 }
                 nameInput.setText("$template-v1")
+                val description = when (template) {
+                    "messenger-bot-api2" -> "API2용 JavaScript 스크립트입니다. BotManager의 message 이벤트를 등록하는 예제 파일을 생성합니다."
+                    "introduction" -> "프로젝트 목적, 사용 방법, 스크립트 설명을 직접 작성할 수 있는 README 성격의 소개 파일을 생성합니다."
+                    else -> "API1 response() 진입점과 replier.reply() 사용 예제가 포함된 JavaScript 스크립트를 생성합니다."
+                }
+                val title = when (template) {
+                    "messenger-bot-api2" -> "선택한 템플릿 · MessengerBot API2"
+                    "introduction" -> "선택한 템플릿 · 프로젝트 소개"
+                    else -> "선택한 템플릿 · MessengerBot API1"
+                }
+                (templatePreview.getChildAt(0) as TextView).text = title
+                (templatePreview.getChildAt(1) as TextView).text = description
             }
             templateButtons[template] = button
             content.addView(button)
         }
+        content.addView(templatePreview)
         templateButtons.forEach { (key, button) ->
             button.background = roundedBackground(if (key == selectedTemplate) COLOR_ACCENT else COLOR_CARD, 12f)
             button.setTextColor(if (key == selectedTemplate) COLOR_BACKGROUND else COLOR_TEXT)
@@ -344,12 +368,16 @@ class MainActivity : Activity() {
             }
             val template = when (selectedTemplate) {
                 "introduction" -> when (selectedLanguage) {
-                    ScriptLanguage.JAVASCRIPT -> "// STUDIO 소개\\n// 이 프로젝트의 목적과 동작을 설명하세요.\\n\\nfunction getIntroduction() {\\n    return \"프로젝트 소개를 작성하세요.\";\\n}\\n"
-                    else -> "// STUDIO Introduction\\n// 프로젝트의 목적과 동작을 설명하세요.\\n"
-                }
-                "automation" -> when (selectedLanguage) {
-                    ScriptLanguage.JAVASCRIPT -> "// STUDIO Automation\\nfunction runTask() {\\n    console.log('자동화 작업 시작');\\n}\\n"
-                    else -> "// Automation template\\n"
+                    ScriptLanguage.JAVASCRIPT -> """# STUDIO 프로젝트 소개
+# 프로젝트 목적:
+# 주요 기능:
+# 실행 방법:
+# 사용 API:
+# 주의 사항:
+#
+# 스크립트 설명은 아래에 자유롭게 작성하세요.
+"""
+                    else -> "// STUDIO 프로젝트 소개\\n// 프로젝트 목적 / 주요 기능 / 실행 방법 / 스크립트 설명\\n"
                 }
                 "messenger-bot-api2" -> when (selectedLanguage) {
                     ScriptLanguage.JAVASCRIPT -> """// STUDIO MessengerBot API2 · Rhino ES5
