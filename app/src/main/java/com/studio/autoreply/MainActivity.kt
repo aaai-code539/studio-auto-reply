@@ -216,17 +216,33 @@ class MainActivity : Activity() {
             "알림 권한은 카카오톡 알림 이벤트를 사용하는 프로젝트에만 필요합니다. 일반 스크립트, RPG 로직, 파일 편집에는 AI 공급자나 API 키가 필요하지 않습니다."
         ))
 
+        content.addView(section("기본 응답"))
+        content.addView(infoCard(
+            "로컬 빠른 명령 · AI/API 키 불필요",
+            "!ping 또는 !핑에는 pong, !help 또는 !도움말에는 명령 안내를 답장합니다. 앱 내부에서 문자열만 판별하므로 AI 네트워크 요청을 기다리지 않습니다. 목표 처리 구간은 10~50ms이며, 실제 수신·전송 시간은 Android와 카카오톡 알림 상태에 따라 달라집니다."
+        ))
+        lateinit var quickReplyButton: Button
+        quickReplyButton = actionButton(
+            if (StudioPrefs.quickRepliesEnabled(this)) "기본 빠른 응답 끄기" else "기본 빠른 응답 켜기"
+        ) {
+            val enabled = !StudioPrefs.quickRepliesEnabled(this)
+            StudioPrefs.setQuickRepliesEnabled(this, enabled)
+            quickReplyButton.text = if (enabled) "기본 빠른 응답 끄기" else "기본 빠른 응답 켜기"
+            refreshStatus()
+        }
+        content.addView(quickReplyButton)
+
         content.addView(section("MessengerBot API 안내"))
         content.addView(infoCard(
             "API1 · response()",
-            "메신저봇R API1 방식의 response(room, msg, sender, isGroupChat, replier, imageDB) 진입점을 사용하는 기존 스크립트 형식입니다. 아래 프로젝트 생성 화면에서 API1 예제 템플릿을 선택할 수 있습니다."
+            "호환 런타임은 알림 메시지마다 response(room, msg, sender, isGroupChat, replier, imageDB)를 호출하고 replier.reply()를 카카오톡 알림 답장 액션으로 연결합니다. imageDB는 아직 빈 객체입니다."
         ))
         content.addView(infoCard(
             "API2 · message 이벤트",
-            "메신저봇R API2 방식의 BotManager 및 Event.MESSAGE 리스너를 사용하는 스크립트 형식입니다. 아래 프로젝트 생성 화면에서 API2 예제 템플릿을 선택할 수 있습니다."
+            "BotManager.getCurrentBot(), addListener(Event.MESSAGE / Event.COMMAND), setCommandPrefix(), Bot.send()의 호환 경로를 제공합니다. 이벤트는 카카오톡 알림으로 노출된 메시지에 한정됩니다."
         ))
         content.addView(bodyText(
-            "중요: 현재 STUDIO는 API1/API2 실행 브리지를 연결한 상태가 아닙니다. 이 항목은 형식 안내와 예제 코드 템플릿이며, 실제 메신저봇 런타임 지원을 의미하지 않습니다."
+            "실행 브리지는 연결되어 있지만 전체 MessengerBot API를 복제한 것은 아닙니다. JavaScript(Rhino)만 실행하며, 이미지 DB·입퇴장 이벤트·대화방 목록 등은 아직 지원하지 않습니다. 실제 답장은 카카오톡 알림에 텍스트 RemoteInput 답장 액션이 있을 때만 가능합니다."
         ))
         content.addView(actionButton("MessengerBot 실행 끄기") {
             StudioPrefs.setBotScriptEnabled(this, false)
@@ -329,7 +345,7 @@ class MainActivity : Activity() {
             "API2는 BotManager에서 현재 봇을 가져오고 Event.MESSAGE 리스너에 메시지 처리 함수를 등록하는 이벤트 방식입니다. API2 설명도 API1과 별도로 항상 표시됩니다."
         ))
         content.addView(bodyText(
-            "주의: 현재 앱에는 MessengerBot API1/API2 실제 실행 브리지가 연결되어 있지 않습니다. 아래 API1/API2 항목은 예제 코드 템플릿이며, 생성된 프로젝트가 곧바로 메신저봇 API를 실행하는 것은 아닙니다."
+            "API1/API2 호환 실행 브리지가 연결되어 있습니다. JavaScript(Rhino)에서 API1 response()/replier.reply()와 API2 BotManager 메시지·명령 리스너를 처리합니다. 다만 전체 MessengerBot API가 아니며 imageDB는 빈 객체이고 입퇴장·이미지·대화방 관리 이벤트는 아직 지원하지 않습니다. 카카오톡 알림에 답장 액션이 제공되어야 실제 전송됩니다."
         ))
 
         content.addView(section("3. 프로젝트 템플릿 선택"))
@@ -1268,7 +1284,8 @@ function response(room, msg, sender, isGroupChat, replier, imageDB) {
         } else {
             "꺼짐"
         }
-        status.text = "카카오톡 알림 접근: $permission\nMessengerBot API1/API2: $bot\nAI 자동 답장: $auto\nAI 데이터 전송 동의: $consent"
+        val quick = if (StudioPrefs.quickRepliesEnabled(this)) "켜짐" else "꺼짐"
+        status.text = "카카오톡 알림 접근: $permission\n기본 빠른 응답: $quick\nMessengerBot API1/API2: $bot\nAI 자동 답장: $auto\nAI 데이터 전송 동의: $consent"
     }
 
     private fun showError(title: String, error: Exception) {
