@@ -51,31 +51,12 @@ class StudioNotificationListener : NotificationListenerService() {
             ?.firstOrNull { it.allowFreeFormInput }
             ?: return
 
-        val identity = sbn.key + "|" + message.hashCode()
-        val eventId = Integer.toHexString(identity.hashCode())
+        val identity = sbn.key + "|" + message
+        val digest = java.security.MessageDigest.getInstance("SHA-256")
+            .digest(identity.toByteArray(Charsets.UTF_8))
+        val dedupeKey = digest.joinToString("") { byte -> "%02x".format(byte) }
+        val eventId = dedupeKey.take(12)
         val now = System.currentTimeMillis()
-        synchronized(recent) {
-            val previous = recent[identity]
-            if (previous != null && now - previous < DEDUPE_WINDOW_MS) {
-                Log.d(TAG, "event=$eventId dropped=duplicate")
-                return
-            }
-            recent[identity] = now
-
-            val iterator = recent.entries.iterator()
-            while (iterator.hasNext()) {
-                if (now - iterator.next().value > RECENT_TTL_MS) iterator.remove()
-            }
-            while (recent.size > MAX_RECENT_ITEMS) {
-                val oldest = recent.entries.iterator()
-                if (oldest.hasNext()) {
-                    oldest.next()
-                    oldest.remove()
-                } else {
-                    break
-                }
-            }
-        }
 
         val conversationKey = resolveConversationKey(sbn, extras, title)
         val incoming = "상대 이름: $title\n메시지: $message"
@@ -89,11 +70,35 @@ class StudioNotificationListener : NotificationListenerService() {
             queuedAt = queuedAt
         )
 
-        val accepted = enqueue(conversationKey, task)
-        if (!accepted) {
-            Log.w(TAG, "event=$eventId dropped=queue_full pending=$pendingCount")
-            return
+        val accepted = synchronized(recent) {
+            val previous = recent[dedupeKey]
+            if (previous != null && now - previous < DEDUPE_WINDOW_MS) {
+                Log.d(TAG, "event=$eventId dropped=duplicate")
+                return
+            }
+
+            if (!enqueue(conversationKey, task)) {
+                Log.w(TAG, "event=$eventId dropped=queue_full pending=$pendingCount")
+                return
+            }
+
+            recent[dedupeKey] = now
+            val iterator = recent.entries.iterator()
+            while (iterator.hasNext()) {
+                if (now - iterator.next().value > RECENT_TTL_MS) iterator.remove()
+            }
+            while (recent.size > MAX_RECENT_ITEMS) {
+                val oldest = recent.entries.iterator()
+                if (oldest.hasNext()) {
+                    oldest.next()
+                    oldest.remove()
+                } else {
+                    break
+                }
+            }
+            true
         }
+        if (!accepted) return
 
         Log.d(
             TAG,
