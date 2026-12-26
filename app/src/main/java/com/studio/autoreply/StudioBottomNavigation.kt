@@ -26,7 +26,7 @@ class StudioBottomNavigation(
     init {
         orientation = HORIZONTAL
         gravity = Gravity.CENTER
-        setPadding(dp(4), dp(7), dp(4), dp(7))
+        setPadding(dp(4), dp(5), dp(4), dp(5))
         setBackgroundColor(0xFF101827.toInt())
         elevation = dp(8).toFloat()
 
@@ -47,7 +47,7 @@ class StudioBottomNavigation(
 
             val text = TextView(context).apply {
                 this.text = label
-                textSize = 10.5f
+                textSize = 10f
                 gravity = Gravity.CENTER
                 setPadding(0, dp(3), 0, 0)
                 maxLines = 1
@@ -68,7 +68,7 @@ class StudioBottomNavigation(
             val active = itemIndex == selectedIndex
             icon.setActive(active)
             labels[itemIndex].setTextColor(
-                if (active) 0xFF8ABEFF.toInt() else 0xFF9AA7B8.toInt()
+                if (active) 0xFFBCCF5F.toInt() else 0xFF9AA7B8.toInt()
             )
             labels[itemIndex].paint.isFakeBoldText = active
             getChildAt(itemIndex).isSelected = active
@@ -105,7 +105,7 @@ private class OutlinedNavigationIcon(
         canvas.save()
         canvas.translate(left, top)
         canvas.scale(scale, scale)
-        paint.color = if (active) 0xFF8ABEFF.toInt() else 0xFF9AA7B8.toInt()
+        paint.color = if (active) 0xFFBCCF5F.toInt() else 0xFF9AA7B8.toInt()
         paint.style = Paint.Style.STROKE
 
         when (iconType) {
