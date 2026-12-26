@@ -115,7 +115,7 @@ class ScriptRepository(context: Context) {
         require(value.isNotEmpty() && value.length <= 80) {
             "스크립트 이름은 1~80자로 입력하세요."
         }
-        require(value.none { it == '/' || it == '\\\\' || it.isISOControl() }) {
+        require(value.none { it == '/' || it == '\\' || it.isISOControl() }) {
             "스크립트 이름에 경로 문자나 제어 문자를 사용할 수 없습니다."
         }
         return value
