@@ -274,6 +274,10 @@ class MainActivity : Activity() {
 
         content.addView(section("2. 프로젝트 템플릿"))
         val templateButtons = LinkedHashMap<String, Button>()
+        val nameInput = field("프로젝트 이름").apply {
+            setText("messenger-bot-v1")
+            setSingleLine(true)
+        }
         val templateDescriptions = listOf(
             "messenger-bot" to "메신저 봇  ·  메시지 핸들러와 명령어 라우터",
             "rpg-bot" to "RPG 봇  ·  플레이어 스탯, 인벤토리, 전투",
@@ -297,10 +301,6 @@ class MainActivity : Activity() {
         }
 
         content.addView(section("3. 이름 및 저장 위치"))
-        val nameInput = field("프로젝트 이름").apply {
-            setText("messenger-bot-v1")
-            setSingleLine(true)
-        }
         content.addView(nameInput)
         content.addView(bodyText("저장 위치 · 앱 전용 안전 저장공간").apply {
             setTextColor(COLOR_MUTED)
