@@ -43,6 +43,7 @@ class MainActivity : Activity() {
     private lateinit var editorContent: EditText
     private lateinit var editorFileTitle: TextView
     private lateinit var editorLanguagePicker: Spinner
+    private lateinit var editorFileList: LinearLayout
     private var activeDocument: ScriptDocument? = null
     private val scriptValues = ConcurrentHashMap<String, String>()
     private val pages = LinkedHashMap<Int, View>()
@@ -301,7 +302,8 @@ class MainActivity : Activity() {
 
         content.addView(section("프로젝트 파일"))
         content.addView(actionButton("파일 목록 새로고침") { refreshScriptList(content) })
-        val fileListStart = content.childCount
+        editorFileList = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        content.addView(editorFileList)
         content.addView(section("편집기"))
         editorFileTitle = bodyText("파일을 선택하세요").apply {
             setTextColor(COLOR_ACCENT)
@@ -346,28 +348,25 @@ class MainActivity : Activity() {
     }
 
     private fun refreshScriptList(content: LinearLayout) {
-        val anchor = 6
-        val editorSection = content.getChildAt(anchor)
-        while (content.childCount > anchor && content.getChildAt(anchor) !== editorSection) {
-            content.removeViewAt(anchor)
-        }
+        if (!::editorFileList.isInitialized) return
+        editorFileList.removeAllViews()
         val selectedLanguage = ScriptLanguage.values().getOrNull(
             if (::editorLanguagePicker.isInitialized) editorLanguagePicker.selectedItemPosition else 0
         ) ?: ScriptLanguage.JAVASCRIPT
         val documents = try {
             scriptRepository.list().filter { it.language == selectedLanguage }
         } catch (error: Exception) {
-            content.addView(bodyText("파일 목록 오류: ${error.message ?: "알 수 없는 오류"}"), anchor)
+            editorFileList.addView(bodyText("파일 목록 오류: ${error.message ?: "알 수 없는 오류"}"))
             return
         }
         if (documents.isEmpty()) {
-            content.addView(bodyText("${selectedLanguage.displayName} 파일이 없습니다. '만들기' 탭에서 생성하세요."), anchor)
+            editorFileList.addView(bodyText("${selectedLanguage.displayName} 파일이 없습니다. '만들기' 탭에서 생성하세요."))
             return
         }
-        documents.forEachIndexed { index, document ->
-            content.addView(actionButton("${document.name}.${document.language.fileExtension}") {
+        documents.forEach { document ->
+            editorFileList.addView(actionButton("${document.name}.${document.language.fileExtension}") {
                 openScript(document.id, document.language, document.name)
-            }, anchor + index)
+            })
         }
     }
 
