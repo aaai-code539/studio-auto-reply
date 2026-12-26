@@ -40,6 +40,10 @@ class MainActivity : Activity() {
     private lateinit var scriptRepository: ScriptRepository
     private lateinit var scriptExecutionManager: ScriptExecutionManager
     private lateinit var consoleOutputView: TextView
+    private lateinit var editorContent: EditText
+    private lateinit var editorFileTitle: TextView
+    private lateinit var editorLanguagePicker: Spinner
+    private var activeDocument: ScriptDocument? = null
     private val scriptValues = ConcurrentHashMap<String, String>()
     private val pages = LinkedHashMap<Int, View>()
     private var selectedPage = 0
@@ -266,78 +270,149 @@ class MainActivity : Activity() {
 
     private fun buildEditorPage(): View {
         val content = pageContent()
-        content.addView(section("에디터"))
-        content.addView(bodyText("앱 내부 스크립트 저장소에 보관된 파일을 확인하고 편집합니다."))
-        content.addView(actionButton("스크립트 목록 새로고침") { refreshScriptList(content) })
+        content.addView(section("코드 에디터"))
+        content.addView(bodyText("언어를 먼저 선택하고 파일을 열어 이 화면에서 바로 편집·저장·실행합니다."))
+
+        content.addView(section("코딩 언어"))
+        editorLanguagePicker = Spinner(this).apply {
+            adapter = ArrayAdapter(
+                this@MainActivity,
+                android.R.layout.simple_spinner_dropdown_item,
+                ScriptLanguage.values().map { it.displayName }
+            )
+            setPadding(dp(12), dp(8), dp(12), dp(8))
+            onItemSelectedListener = object : android.widget.AdapterView.OnItemSelectedListener {
+                override fun onNothingSelected(parent: android.widget.AdapterView<*>?) = Unit
+                override fun onItemSelected(
+                    parent: android.widget.AdapterView<*>?, view: View?, position: Int, id: Long
+                ) {
+                    if (::editorFileTitle.isInitialized) {
+                        activeDocument = null
+                        editorFileTitle.text = "파일을 선택하세요"
+                        editorContent.setText("")
+                        refreshScriptList(content)
+                    }
+                }
+            }
+        }
+        content.addView(editorLanguagePicker, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, dp(54)
+        ).apply { bottomMargin = dp(10) })
+
+        content.addView(section("프로젝트 파일"))
+        content.addView(actionButton("파일 목록 새로고침") { refreshScriptList(content) })
+        val fileListStart = content.childCount
+        content.addView(section("편집기"))
+        editorFileTitle = bodyText("파일을 선택하세요").apply {
+            setTextColor(COLOR_ACCENT)
+            setTypeface(null, android.graphics.Typeface.BOLD)
+        }
+        content.addView(editorFileTitle)
+        editorContent = EditText(this).apply {
+            setText("")
+            gravity = Gravity.TOP or Gravity.START
+            minLines = 15
+            textSize = 13f
+            typeface = android.graphics.Typeface.MONOSPACE
+            setTextColor(COLOR_TEXT)
+            setHintTextColor(COLOR_MUTED)
+            hint = "왼쪽 파일 목록에서 파일을 선택하세요"
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE or
+                InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
+            setPadding(dp(14), dp(14), dp(14), dp(14))
+            background = roundedBackground(COLOR_CARD, 12f)
+        }
+        content.addView(editorContent, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, dp(320)
+        ).apply { bottomMargin = dp(10) })
+        val editorActions = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+        }
+        editorActions.addView(actionButton("저장") { saveActiveScript() }, LinearLayout.LayoutParams(0, dp(50), 1f))
+        editorActions.addView(actionButton("실행") { runActiveScript() }, LinearLayout.LayoutParams(0, dp(50), 1f).apply {
+            marginStart = dp(8)
+        })
+        content.addView(editorActions)
+        content.addView(section("실행 출력"))
+        consoleOutputView = bodyText("실행 기록 없음").apply {
+            setPadding(dp(12), dp(12), dp(12), dp(12))
+            background = roundedBackground(COLOR_CARD, 12f)
+            typeface = android.graphics.Typeface.MONOSPACE
+        }
+        content.addView(consoleOutputView)
         refreshScriptList(content)
         return wrapPage(content)
     }
 
     private fun refreshScriptList(content: LinearLayout) {
-        val startIndex = 3
-        while (content.childCount > startIndex) content.removeViewAt(startIndex)
+        val listStart = content.indexOfChild(content.childrenSequence().firstOrNull {
+            it is TextView && (it as TextView).text.toString().startsWith("프로젝트 파일")
+        })
+        val anchor = if (listStart >= 0) listStart + 2 else 3
+        val editorSection = content.childrenSequence().firstOrNull {
+            it is TextView && (it as TextView).text.toString() == "편집기"
+        }
+        val editorIndex = if (editorSection != null) content.indexOfChild(editorSection) else content.childCount
+        while (content.childCount > anchor && content.childAt(anchor) !== editorSection) {
+            content.removeViewAt(anchor)
+        }
+        val selectedLanguage = ScriptLanguage.values().getOrNull(
+            if (::editorLanguagePicker.isInitialized) editorLanguagePicker.selectedItemPosition else 0
+        ) ?: ScriptLanguage.JAVASCRIPT
         val documents = try {
-            scriptRepository.list()
+            scriptRepository.list().filter { it.language == selectedLanguage }
         } catch (error: Exception) {
-            content.addView(bodyText("스크립트 목록을 읽지 못했습니다: ${error.message ?: "알 수 없는 오류"}"))
+            content.addView(bodyText("파일 목록 오류: ${error.message ?: "알 수 없는 오류"}"), anchor)
             return
         }
-
         if (documents.isEmpty()) {
-            content.addView(infoCard(
-                "저장된 스크립트 없음",
-                "아직 앱 내부 스크립트 저장소에 파일이 없습니다. 스크립트 생성 및 다중 언어 실행 엔진은 별도 구현 단계입니다."
-            ))
+            content.addView(bodyText("${selectedLanguage.displayName} 파일이 없습니다. '만들기' 탭에서 생성하세요."), anchor)
             return
         }
-
-        content.addView(section("저장된 파일 · ${documents.size}개"))
-        documents.forEach { document ->
-            content.addView(actionButton("${document.name}  ·  ${document.language.displayName}") {
+        documents.forEachIndexed { index, document ->
+            content.addView(actionButton("${document.name}.${document.language.fileExtension}") {
                 openScript(document.id, document.language, document.name)
-            })
+            }, anchor + index)
+        }
+    }
+
+    private fun saveActiveScript() {
+        val document = activeDocument ?: run {
+            Toast.makeText(this, "먼저 파일을 선택하세요.", Toast.LENGTH_SHORT).show()
+            return
+        }
+        try {
+            activeDocument = scriptRepository.save(document.copy(content = editorContent.text.toString()))
+            Toast.makeText(this, "저장했습니다.", Toast.LENGTH_SHORT).show()
+        } catch (error: Exception) {
+            showError("저장 실패", error)
+        }
+    }
+
+    private fun runActiveScript() {
+        val document = activeDocument ?: run {
+            Toast.makeText(this, "먼저 파일을 선택하세요.", Toast.LENGTH_SHORT).show()
+            return
+        }
+        try {
+            val saved = scriptRepository.save(document.copy(content = editorContent.text.toString()))
+            activeDocument = saved
+            executeScript(saved)
+        } catch (error: Exception) {
+            showError("실행 준비 실패", error)
         }
     }
 
     private fun openScript(id: String, language: ScriptLanguage, name: String) {
         try {
             val document = scriptRepository.read(id, language, name)
-            val editor = EditText(this).apply {
-                setText(document.content)
-                gravity = Gravity.TOP or Gravity.START
-                minLines = 12
-                inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE or
-                    InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
-                textSize = 13f
-                typeface = resources.getFont(R.font.pretendard_regular)
-            }
-            val scroll = ScrollView(this).apply {
-                setPadding(dp(12), dp(8), dp(12), dp(8))
-                addView(editor)
-            }
-            AlertDialog.Builder(this)
-                .setTitle("${document.name}.${language.fileExtension}")
-                .setView(scroll)
-                .setNegativeButton("닫기", null)
-                .setNeutralButton("실행") { _, _ ->
-                    try {
-                        val saved = scriptRepository.save(
-                            document.copy(content = editor.text.toString())
-                        )
-                        executeScript(saved)
-                    } catch (error: Exception) {
-                        showError("실행 준비 실패", error)
-                    }
-                }
-                .setPositiveButton("저장") { _, _ ->
-                    try {
-                        scriptRepository.save(document.copy(content = editor.text.toString()))
-                        Toast.makeText(this, "스크립트를 저장했습니다.", Toast.LENGTH_SHORT).show()
-                    } catch (error: Exception) {
-                        showError("저장 실패", error)
-                    }
-                }
-                .show()
+            activeDocument = document
+            editorLanguagePicker.setSelection(ScriptLanguage.values().indexOf(language))
+            editorFileTitle.text = "${document.name}.${language.fileExtension}  ·  ${language.displayName}"
+            editorContent.setText(document.content)
+            editorContent.setSelection(editorContent.text.length)
+            showPage(2)
         } catch (error: Exception) {
             showError("파일 열기 실패", error)
         }
@@ -375,7 +450,7 @@ class MainActivity : Activity() {
             showError("실행할 수 없음", error)
             return
         }
-        Toast.makeText(this, "JavaScript 실행을 시작했습니다.", Toast.LENGTH_SHORT).show()
+        Toast.makeText(this, "${document.language.displayName} 실행을 시작했습니다.", Toast.LENGTH_SHORT).show()
         benchmarkExecutor.execute {
             val result = try {
                 future.get()
@@ -498,7 +573,6 @@ class MainActivity : Activity() {
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT
         ))
         if (::bottomNavigation.isInitialized) bottomNavigation.select(index)
-        if (index == 2) refreshScriptList((page as ScrollView).getChildAt(0) as LinearLayout)
         if (index == 0) refreshStatus()
     }
 
