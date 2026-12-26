@@ -4,6 +4,7 @@ import android.content.Context
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import android.util.Base64
+import android.util.Log
 import java.nio.ByteBuffer
 import java.security.KeyStore
 import javax.crypto.Cipher
@@ -15,6 +16,7 @@ object SecretStore {
     private const val PREFS = "studio_secure"
     private const val KEY_NAME = "studio_api_key"
     private const val ALIAS = "studio_api_key_aes"
+    private const val TAG = "STUDIO_SECRET"
 
     private fun getKey(): SecretKey {
         val store = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
@@ -63,7 +65,8 @@ object SecretStore {
             val cipher = Cipher.getInstance("AES/GCM/NoPadding")
             cipher.init(Cipher.DECRYPT_MODE, getKey(), GCMParameterSpec(128, iv))
             String(cipher.doFinal(encrypted), Charsets.UTF_8)
-        } catch (_: Exception) {
+        } catch (error: Exception) {
+            Log.e(TAG, "저장된 API 키 복호화 실패. 설정 화면에서 API 키를 다시 저장해야 합니다.", error)
             ""
         }
     }
