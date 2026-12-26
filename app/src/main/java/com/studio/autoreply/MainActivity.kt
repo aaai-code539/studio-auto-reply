@@ -33,7 +33,6 @@ class MainActivity : Activity() {
     private lateinit var endpoint: EditText
     private lateinit var model: EditText
     private lateinit var apiKey: EditText
-    private lateinit var autoReplyButton: Button
     private lateinit var benchmarkButton: Button
     private lateinit var benchmarkStatus: TextView
     private lateinit var pageHost: FrameLayout
@@ -184,11 +183,14 @@ class MainActivity : Activity() {
         content.addView(status)
 
         content.addView(section("빠른 작업"))
-        content.addView(actionButton("알림 접근 권한 설정") {
+        content.addView(actionButton("새 스크립트 만들기") { showPage(1) })
+        content.addView(actionButton("스크립트 편집기 열기") { showPage(2) })
+        content.addView(actionButton("카카오톡 알림 연동 권한") {
             startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
         })
-        autoReplyButton = actionButton("자동 답장 상태 변경") { toggleAutoReply() }
-        content.addView(autoReplyButton)
+        content.addView(bodyText(
+            "알림 권한은 카카오톡 알림 이벤트를 사용하는 프로젝트에만 필요합니다. 일반 스크립트, RPG 로직, 파일 편집에는 AI 공급자나 API 키가 필요하지 않습니다."
+        ))
 
         content.addView(section("프로젝트 구성"))
         content.addView(infoCard(
@@ -433,6 +435,10 @@ class MainActivity : Activity() {
         }
         aiSettings.addView(apiKey)
         aiSettings.addView(actionButton("AI 연결 설정 저장") { saveSettings() })
+        aiSettings.addView(actionButton("AI 자동 답장 켜기 / 끄기") { toggleAutoReply() })
+        aiSettings.addView(bodyText(
+            "이 스위치는 생성형 AI가 카카오톡 메시지에 답하는 기능만 제어합니다. 직접 만든 스크립트나 RPG·출석·입퇴장 자동화와는 별개입니다."
+        ))
 
         aiSettings.addView(section("AI 속도 진단"))
         aiSettings.addView(bodyText(
@@ -679,7 +685,7 @@ class MainActivity : Activity() {
             return
         }
         if (SecretStore.read(this).isBlank()) {
-            Toast.makeText(this, "설정 탭의 'AI 통합 설정'에서 API 키를 등록하세요.", Toast.LENGTH_LONG).show()
+            Toast.makeText(this, "AI 자동 답장을 사용하려면 이 선택 기능의 API 키가 필요합니다. 일반 스크립트 실행에는 필요하지 않습니다.", Toast.LENGTH_LONG).show()
             return
         }
         if (!StudioPrefs.dataTransferConsent(this)) {
@@ -719,8 +725,7 @@ class MainActivity : Activity() {
         val permission = if (hasNotificationAccess()) "허용됨" else "허용되지 않음"
         val auto = if (StudioPrefs.autoReply(this)) "켜짐" else "꺼짐"
         val consent = if (StudioPrefs.dataTransferConsent(this)) "동의함" else "미동의"
-        status.text = "알림 접근: $permission\n자동 답장: $auto\nAI 데이터 전송: $consent"
-        autoReplyButton.text = if (StudioPrefs.autoReply(this)) "자동 답장 끄기" else "자동 답장 켜기"
+        status.text = "카카오톡 알림 접근: $permission\nAI 자동 답장: $auto\nAI 데이터 전송 동의: $consent"
     }
 
     private fun showError(title: String, error: Exception) {
