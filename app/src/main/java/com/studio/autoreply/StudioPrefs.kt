@@ -21,6 +21,25 @@ object StudioPrefs {
         prefs(context).edit().putBoolean("quick_replies_enabled", enabled).apply()
     }
 
+    fun setQuickReplyTiming(context: Context, queueWaitMs: Long, handlerMs: Long, totalMs: Long) {
+        require(queueWaitMs >= 0 && handlerMs >= 0 && totalMs >= 0)
+        prefs(context).edit()
+            .putLong("last_quick_queue_wait_ms", queueWaitMs)
+            .putLong("last_quick_handler_ms", handlerMs)
+            .putLong("last_quick_total_ms", totalMs)
+            .apply()
+    }
+
+    fun quickReplyTiming(context: Context): Triple<Long, Long, Long>? {
+        val storage = prefs(context)
+        if (!storage.contains("last_quick_handler_ms")) return null
+        return Triple(
+            storage.getLong("last_quick_queue_wait_ms", 0L),
+            storage.getLong("last_quick_handler_ms", 0L),
+            storage.getLong("last_quick_total_ms", 0L)
+        )
+    }
+
     fun autoReply(context: Context): Boolean =
         prefs(context).getBoolean("auto_reply", false)
 
