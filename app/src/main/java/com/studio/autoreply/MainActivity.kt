@@ -216,6 +216,19 @@ class MainActivity : Activity() {
             "알림 권한은 카카오톡 알림 이벤트를 사용하는 프로젝트에만 필요합니다. 일반 스크립트, RPG 로직, 파일 편집에는 AI 공급자나 API 키가 필요하지 않습니다."
         ))
 
+        content.addView(section("MessengerBot API1 / API2"))
+        val botStatus = if (StudioPrefs.botScriptEnabled(this)) {
+            "활성화됨 · 스크립트 ID: " + (StudioPrefs.activeBotScriptId(this) ?: "미지정")
+        } else {
+            "비활성화됨"
+        }
+        content.addView(infoCard("메신저 봇 런타임", botStatus + "\\n알림 접근 권한과 활성 JavaScript 스크립트가 필요합니다."))
+        content.addView(actionButton("MessengerBot 실행 끄기") {
+            StudioPrefs.setBotScriptEnabled(this, false)
+            refreshStatus()
+            Toast.makeText(this, "MessengerBot 실행을 중지했습니다.", Toast.LENGTH_SHORT).show()
+        })
+
         content.addView(section("프로젝트 구성"))
         content.addView(infoCard(
             "메신저 연동",
@@ -433,6 +446,11 @@ class MainActivity : Activity() {
             marginStart = dp(6)
         })
         root.addView(toolbar)
+        root.addView(editorTool("현재 JavaScript를 MessengerBot으로 지정") {
+            activateMessengerBotScript()
+        }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(38)).apply {
+            topMargin = dp(7)
+        })
 
         editorExplorer = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -660,6 +678,29 @@ class MainActivity : Activity() {
             Toast.makeText(this, "저장했습니다.", Toast.LENGTH_SHORT).show()
         } catch (error: Exception) {
             showError("저장 실패", error)
+        }
+    }
+
+    private fun activateMessengerBotScript() {
+        val document = activeDocument
+        if (document == null) {
+            Toast.makeText(this, "먼저 JavaScript 파일을 열어 주세요.", Toast.LENGTH_SHORT).show()
+            return
+        }
+        if (document.language != ScriptLanguage.JAVASCRIPT) {
+            Toast.makeText(this, "MessengerBot API1/API2는 JavaScript만 지원합니다.", Toast.LENGTH_LONG).show()
+            return
+        }
+        try {
+            val saved = scriptRepository.save(document.copy(content = editorContent.text.toString()))
+            activeDocument = saved
+            StudioPrefs.setActiveBotScriptId(this, saved.id)
+            StudioPrefs.setBotScriptEnabled(this, true)
+            updateEditorStatus(false)
+            editorMiniConsole.text = "MessengerBot 활성화 · API1 response() / API2 message listener"
+            Toast.makeText(this, "MessengerBot 스크립트를 활성화했습니다.", Toast.LENGTH_LONG).show()
+        } catch (error: Exception) {
+            showError("MessengerBot 지정 실패", error)
         }
     }
 
