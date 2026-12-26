@@ -4,6 +4,7 @@ import android.app.Activity
 import android.app.AlertDialog
 import android.content.ComponentName
 import android.content.Intent
+import android.net.Uri
 import android.graphics.Color
 import android.os.Bundle
 import android.os.SystemClock
@@ -250,6 +251,13 @@ class MainActivity : Activity() {
         content.addView(bodyText(
             "STUDIO는 별도 회원 계정이나 중앙 대화 저장 서버를 사용하지 않습니다. API 설정과 암호화된 API 키는 이 앱이 설치된 기기의 앱 전용 저장공간에 보관됩니다. 자동 답장을 사용하면 알림에서 확인한 상대 표시 이름과 메시지 내용이 설정한 API 주소로 전송됩니다. 기본 주소는 Groq 또는 NVIDIA이며, API 주소를 직접 변경했다면 해당 주소 운영자가 데이터를 처리합니다. API 사용 요금이 발생할 수 있습니다."
         ))
+        content.addView(actionButton("개인정보 처리방침 열기") {
+            try {
+                startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(PRIVACY_POLICY_URL)))
+            } catch (error: android.content.ActivityNotFoundException) {
+                Toast.makeText(this, "웹 브라우저를 열 수 없습니다.", Toast.LENGTH_LONG).show()
+            }
+        })
         content.addView(actionButton("AI 데이터 전송 동의 철회") {
             StudioPrefs.setAutoReply(this, false)
             StudioPrefs.setDataTransferConsent(this, false)
@@ -519,6 +527,7 @@ class MainActivity : Activity() {
 
     companion object {
         private const val STATE_SELECTED_PAGE = "selected_bottom_page"
+        private const val PRIVACY_POLICY_URL = "https://aaai-code539.github.io/studio-auto-reply/privacy-policy.html"
         private const val COLOR_ACCENT = 0xFFBCCF5F.toInt()
         private const val COLOR_BACKGROUND = 0xFF0B1220.toInt()
         private const val COLOR_SURFACE = 0xFF101827.toInt()
