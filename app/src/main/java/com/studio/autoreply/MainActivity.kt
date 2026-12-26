@@ -217,12 +217,10 @@ class MainActivity : Activity() {
         ))
 
         content.addView(section("MessengerBot API1 / API2"))
-        val botStatus = if (StudioPrefs.botScriptEnabled(this)) {
-            "활성화됨 · 스크립트 ID: " + (StudioPrefs.activeBotScriptId(this) ?: "미지정")
-        } else {
-            "비활성화됨"
-        }
-        content.addView(infoCard("메신저 봇 런타임", botStatus + "\\n알림 접근 권한과 활성 JavaScript 스크립트가 필요합니다."))
+        content.addView(infoCard(
+            "메신저 봇 런타임",
+            "API1 response()와 API2 message/command 이벤트를 지원합니다. JavaScript 파일을 열고 에디터에서 MessengerBot으로 지정하세요."
+        ))
         content.addView(actionButton("MessengerBot 실행 끄기") {
             StudioPrefs.setBotScriptEnabled(this, false)
             refreshStatus()
@@ -715,6 +713,7 @@ function response(room, msg, sender, isGroupChat, replier, imageDB) {
             StudioPrefs.setActiveBotScriptId(this, saved.id)
             StudioPrefs.setBotScriptEnabled(this, true)
             updateEditorStatus(false)
+            refreshStatus()
             editorMiniConsole.text = "MessengerBot 활성화 · API1 response() / API2 message listener"
             Toast.makeText(this, "MessengerBot 스크립트를 활성화했습니다.", Toast.LENGTH_LONG).show()
         } catch (error: Exception) {
@@ -1190,7 +1189,12 @@ function response(room, msg, sender, isGroupChat, replier, imageDB) {
         val permission = if (hasNotificationAccess()) "허용됨" else "허용되지 않음"
         val auto = if (StudioPrefs.autoReply(this)) "켜짐" else "꺼짐"
         val consent = if (StudioPrefs.dataTransferConsent(this)) "동의함" else "미동의"
-        status.text = "카카오톡 알림 접근: $permission\nAI 자동 답장: $auto\nAI 데이터 전송 동의: $consent"
+        val bot = if (StudioPrefs.botScriptEnabled(this)) {
+            "켜짐 · " + (StudioPrefs.activeBotScriptId(this) ?: "스크립트 미지정")
+        } else {
+            "꺼짐"
+        }
+        status.text = "카카오톡 알림 접근: $permission\nMessengerBot API1/API2: $bot\nAI 자동 답장: $auto\nAI 데이터 전송 동의: $consent"
     }
 
     private fun showError(title: String, error: Exception) {
