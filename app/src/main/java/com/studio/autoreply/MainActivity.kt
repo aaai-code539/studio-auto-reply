@@ -107,6 +107,23 @@ class MainActivity : Activity() {
         pages[1] = buildEditorPage()
         pages[2] = buildConsolePage()
         pages[3] = buildSettingsPage()
+        applyPretendard(root)
+    }
+
+    private fun applyPretendard(view: View) {
+        if (view is TextView) {
+            val font = if (view.typeface?.isBold == true) {
+                resources.getFont(R.font.pretendard_bold)
+            } else {
+                resources.getFont(R.font.pretendard_regular)
+            }
+            view.typeface = font
+        }
+        if (view is ViewGroup) {
+            for (index in 0 until view.childCount) {
+                applyPretendard(view.getChildAt(index))
+            }
+        }
     }
 
     private fun buildWorkspacePage(): View {
@@ -184,6 +201,7 @@ class MainActivity : Activity() {
                 inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE or
                     InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
                 textSize = 13f
+                typeface = resources.getFont(R.font.pretendard_regular)
             }
             val scroll = ScrollView(this).apply {
                 setPadding(dp(12), dp(8), dp(12), dp(8))
