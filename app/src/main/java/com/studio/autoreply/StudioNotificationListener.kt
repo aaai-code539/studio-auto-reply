@@ -79,7 +79,7 @@ class StudioNotificationListener : NotificationListenerService() {
                 return
             }
             AdmissionResult.QUEUE_FULL -> {
-                Log.w(TAG, "event=$eventId dropped=queue_full pending=$pendingCount")
+                Log.w(TAG, "event=$eventId dropped=queue_full ${schedulerSnapshot()}")
                 return
             }
             AdmissionResult.ACCEPTED -> Unit
@@ -87,8 +87,7 @@ class StudioNotificationListener : NotificationListenerService() {
         Log.d(
             TAG,
             "event=$eventId queued receive_to_queue_ms=${queuedAt - receivedAt} " +
-                "pending=$pendingCount active_conversations=${activeConversations.size} " +
-                "workers=${executor.activeCount}"
+                "${schedulerSnapshot()} workers=${executor.activeCount}"
         )
     }
 
@@ -118,21 +117,53 @@ class StudioNotificationListener : NotificationListenerService() {
     }
 
     private fun drainConversation(conversationKey: String) {
-        while (true) {
-            val task = synchronized(schedulerLock) {
-                val queue = conversationQueues[conversationKey]
-                if (queue == null || queue.isEmpty()) {
-                    conversationQueues.remove(conversationKey)
-                    activeConversations.remove(conversationKey)
-                    null
-                } else {
-                    pendingCount--
-                    queue.removeFirst()
-                }
-            } ?: return
+        var exitedNormally = false
+        try {
+            while (true) {
+                val task = synchronized(schedulerLock) {
+                    val queue = conversationQueues[conversationKey]
+                    if (queue == null || queue.isEmpty()) {
+                        conversationQueues.remove(conversationKey)
+                        activeConversations.remove(conversationKey)
+                        exitedNormally = true
+                        null
+                    } else {
+                        pendingCount--
+                        queue.removeFirst()
+                    }
+                } ?: return
 
-            processReply(task)
+                processReply(task)
+            }
+        } finally {
+            if (!exitedNormally) {
+                synchronized(schedulerLock) {
+                    if (activeConversations.remove(conversationKey)) {
+                        val queue = conversationQueues[conversationKey]
+                        if (queue == null || queue.isEmpty()) {
+                            conversationQueues.remove(conversationKey)
+                        } else if (activeConversations.add(conversationKey)) {
+                            try {
+                                executor.execute { drainConversation(conversationKey) }
+                            } catch (error: java.util.concurrent.RejectedExecutionException) {
+                                activeConversations.remove(conversationKey)
+                                val rejected = conversationQueues.remove(conversationKey)
+                                if (rejected != null) pendingCount -= rejected.size
+                                Log.w(
+                                    TAG,
+                                    "conversation_worker_resubmit_rejected " +
+                                        "error=${error.javaClass.simpleName}"
+                                )
+                            }
+                        }
+                    }
+                }
+            }
         }
+    }
+
+    private fun schedulerSnapshot(): String = synchronized(schedulerLock) {
+        "pending=$pendingCount active_conversations=${activeConversations.size}"
     }
 
     private fun processReply(task: PendingReply) {
