@@ -123,12 +123,14 @@ class MainActivity : Activity() {
 
     private fun applyPretendard(view: View) {
         if (view is TextView) {
-            val font = if (view.typeface?.isBold == true) {
+            val isBold = view.typeface?.isBold == true
+            val font = if (isBold) {
                 resources.getFont(R.font.pretendard_bold)
             } else {
                 resources.getFont(R.font.pretendard_regular)
             }
             view.typeface = font
+            view.paint.isFakeBoldText = !isBold
         }
         if (view is ViewGroup) {
             for (index in 0 until view.childCount) {
