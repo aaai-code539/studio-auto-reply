@@ -14,8 +14,6 @@ echo "${EXPECTED_SHA256}  ${ARCHIVE}" | sha256sum --check --status
 
 unzip -p "$ARCHIVE" public/static/Pretendard-Regular.otf > "$FONT_DIR/pretendard_regular.otf"
 unzip -p "$ARCHIVE" public/static/Pretendard-Bold.otf > "$FONT_DIR/pretendard_bold.otf"
-unzip -p "$ARCHIVE" LICENSE > "$LICENSE_DIR/pretendard_license.txt"
 
 test -s "$FONT_DIR/pretendard_regular.otf"
 test -s "$FONT_DIR/pretendard_bold.otf"
-test -s "$LICENSE_DIR/pretendard_license.txt"
