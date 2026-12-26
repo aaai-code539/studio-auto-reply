@@ -237,7 +237,7 @@ class MainActivity : Activity() {
             }
             try {
                 val template = when (language) {
-                    ScriptLanguage.JAVASCRIPT -> "// STUDIO JavaScript\nfunction onMessage(message) {\n    // 메시지 처리 로직\n}\n"
+                    ScriptLanguage.JAVASCRIPT -> "// STUDIO JavaScript (Rhino)\nconsole.log('스크립트 실행 준비 완료');\n\nfunction onMessage(message) {\n    console.log(message);\n}\n"
                     ScriptLanguage.TYPESCRIPT -> "// STUDIO TypeScript\nfunction onMessage(message: string): void {\n    // 메시지 처리 로직\n}\n"
                     ScriptLanguage.PYTHON -> "# STUDIO Python\ndef on_message(message):\n    pass\n"
                     ScriptLanguage.HTML -> "<!doctype html>\n<html lang=\"ko\">\n<head><meta charset=\"utf-8\"></head>\n<body>\n</body>\n</html>\n"
