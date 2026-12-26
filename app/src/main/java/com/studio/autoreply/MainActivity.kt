@@ -259,7 +259,7 @@ class MainActivity : Activity() {
         content.addView(runtimeNote)
 
         var selectedLanguage = ScriptLanguage.JAVASCRIPT
-        var selectedTemplate = "messenger-bot"
+        var selectedTemplate = "none"
         val languageButtons = LinkedHashMap<ScriptLanguage, Button>()
         val languageGrid = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -315,14 +315,15 @@ class MainActivity : Activity() {
         content.addView(section("2. 프로젝트 템플릿"))
         val templateButtons = LinkedHashMap<String, Button>()
         val nameInput = field("프로젝트 이름").apply {
-            setText("messenger-bot-v1")
+            setText("new-project")
             setSingleLine(true)
         }
         val templatePreview = infoCard(
-            "선택한 템플릿 · MessengerBot API1",
-            "response(room, msg, sender, isGroupChat, replier, imageDB) 진입점이 포함된 JavaScript 스크립트를 생성합니다."
+            "선택한 템플릿 · 일반 프로젝트",
+            "MessengerBot API를 사용하지 않는 독립 프로젝트입니다. 필요할 때 API1 또는 API2 템플릿으로 변경할 수 있습니다."
         )
         val templateDescriptions = listOf(
+            "none" to "일반 프로젝트 · API 없음",
             "messenger-bot" to "MessengerBot API1",
             "messenger-bot-api2" to "MessengerBot API2",
             "introduction" to "프로젝트 소개 문서"
@@ -334,13 +335,15 @@ class MainActivity : Activity() {
                     view.background = roundedBackground(if (key == selectedTemplate) COLOR_ACCENT else COLOR_CARD, 12f)
                     view.setTextColor(if (key == selectedTemplate) COLOR_BACKGROUND else COLOR_TEXT)
                 }
-                nameInput.setText("$template-v1")
+                nameInput.setText(if (template == "none") "new-project" else "$template-v1")
                 val description = when (template) {
+                    "none" -> "MessengerBot API를 연결하지 않는 일반 프로젝트입니다. API 선택 없이 독립적인 스크립트와 로직을 작성할 수 있습니다."
                     "messenger-bot-api2" -> "API2용 JavaScript 스크립트입니다. BotManager의 message 이벤트를 등록하는 예제 파일을 생성합니다."
                     "introduction" -> "프로젝트 목적, 사용 방법, 스크립트 설명을 직접 작성할 수 있는 README 성격의 소개 파일을 생성합니다."
                     else -> "API1 response() 진입점과 replier.reply() 사용 예제가 포함된 JavaScript 스크립트를 생성합니다."
                 }
                 val title = when (template) {
+                    "none" -> "선택한 템플릿 · 일반 프로젝트(API 없음)"
                     "messenger-bot-api2" -> "선택한 템플릿 · MessengerBot API2"
                     "introduction" -> "선택한 템플릿 · 프로젝트 소개"
                     else -> "선택한 템플릿 · MessengerBot API1"
@@ -367,6 +370,14 @@ class MainActivity : Activity() {
                 return@actionButton
             }
             val template = when (selectedTemplate) {
+                "none" -> when (selectedLanguage) {
+                    ScriptLanguage.JAVASCRIPT -> "// STUDIO 일반 프로젝트 · API 미사용\n// 필요한 로직을 여기에 작성하세요.\n"
+                    ScriptLanguage.PYTHON -> "# STUDIO 일반 프로젝트 · API 미사용\n# 필요한 로직을 여기에 작성하세요.\n"
+                    ScriptLanguage.SQL -> "-- STUDIO 일반 프로젝트 · API 미사용\n"
+                    ScriptLanguage.HTML -> "<!doctype html>\n<html lang=\"ko\">\n<head><meta charset=\"utf-8\"></head>\n<body></body>\n</html>\n"
+                    ScriptLanguage.CSS -> "/* STUDIO 일반 프로젝트 · API 미사용 */\n"
+                    else -> "// STUDIO 일반 프로젝트 · API 미사용\n"
+                }
                 "introduction" -> when (selectedLanguage) {
                     ScriptLanguage.JAVASCRIPT -> """// STUDIO 프로젝트 소개
 // 프로젝트 목적:
