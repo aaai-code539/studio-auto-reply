@@ -41,7 +41,8 @@ class StudioNotificationListener : NotificationListenerService() {
         if (sbn.packageName != KAKAO_PACKAGE) return
         val botMode = StudioPrefs.botScriptEnabled(this)
         val aiMode = StudioPrefs.autoReply(this) && StudioPrefs.dataTransferConsent(this)
-        if (!botMode && !aiMode) return
+        val quickMode = StudioPrefs.quickRepliesEnabled(this)
+        if (!botMode && !aiMode && !quickMode) return
 
         val notification = sbn.notification ?: return
         if (notification.flags and Notification.FLAG_GROUP_SUMMARY != 0) return
@@ -52,8 +53,12 @@ class StudioNotificationListener : NotificationListenerService() {
         val message = extractText(extras).trim()
         if (message.isBlank() || message.length > MAX_INCOMING_LENGTH) return
 
+        val quickReply = if (quickMode) FastCommandRouter.replyFor(message) else null
+        if (!botMode && !aiMode && quickReply == null) return
+
         val action = findReplyAction(notification)
         val remoteInput = action?.remoteInputs?.firstOrNull { it.allowFreeFormInput }
+        if (quickReply != null && (action == null || remoteInput == null)) return
         if (!botMode && (action == null || remoteInput == null)) return
 
         val identity = sbn.key + "|" + message
@@ -67,6 +72,7 @@ class StudioNotificationListener : NotificationListenerService() {
         val task = PendingReply(
             eventId = eventId,
             incoming = incoming,
+            quickReply = quickReply,
             message = message,
             action = action,
             remoteInput = remoteInput,
@@ -181,6 +187,22 @@ class StudioNotificationListener : NotificationListenerService() {
                 "queue_remaining=$pendingCount workers=${executor.activeCount}"
         )
         try {
+            val quickReply = task.quickReply
+            if (quickReply != null) {
+                stage = "quick_reply"
+                val replyAction = task.action ?: return
+                val input = task.remoteInput ?: return
+                sendReply(replyAction, input, quickReply)
+                val fastPathMillis = SystemClock.elapsedRealtime() - workerStartedAt
+                val totalMillis = SystemClock.elapsedRealtime() - task.receivedAt
+                Log.i(
+                    TAG,
+                    "event=${task.eventId} complete path=local_quick_reply " +
+                        "handler_ms=$fastPathMillis total_ms=$totalMillis"
+                )
+                return
+            }
+
             if (StudioPrefs.botScriptEnabled(this)) {
                 stage = "bot_script"
                 val scriptId = StudioPrefs.activeBotScriptId(this)
@@ -328,6 +350,7 @@ class StudioNotificationListener : NotificationListenerService() {
     private data class PendingReply(
         val eventId: String,
         val incoming: String,
+        val quickReply: String?,
         val message: String,
         val action: Notification.Action?,
         val remoteInput: RemoteInput?,
