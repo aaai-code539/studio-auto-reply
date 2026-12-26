@@ -53,7 +53,7 @@ class StudioNotificationListener : NotificationListenerService() {
         val message = extractText(extras).trim()
         if (message.isBlank() || message.length > MAX_INCOMING_LENGTH) return
 
-        val quickReply = if (quickMode) FastCommandRouter.replyFor(message) else null
+        val quickReply = if (quickMode && !botMode) FastCommandRouter.replyFor(message) else null
         if (!botMode && !aiMode && quickReply == null) return
 
         val action = findReplyAction(notification)
