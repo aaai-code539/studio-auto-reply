@@ -281,7 +281,7 @@ class MainActivity : Activity() {
     private fun wrapPage(content: LinearLayout): View =
         ScrollView(this).apply {
             clipToPadding = false
-            addView(content, ScrollView.LayoutParams(
+            addView(content, ViewGroup.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
             ))
         }
