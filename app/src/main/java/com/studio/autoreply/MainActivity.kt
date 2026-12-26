@@ -738,7 +738,7 @@ class MainActivity : Activity() {
         if (!::consoleLogList.isInitialized || !::consoleEmptyState.isInitialized) return
         consoleLogList.removeAllViews()
         val filtered = consoleEntries.filter { consoleActiveLevel == "ALL" || it.level == consoleActiveLevel }
-        consoleFilterSummary.text = "전체 ${'$'}{consoleEntries.size}개 · 현재 표시 ${'$'}{if (consoleCleared) 0 else filtered.size}개"
+        consoleFilterSummary.text = "전체 ${consoleEntries.size}개 · 현재 표시 ${if (consoleCleared) 0 else filtered.size}개"
         if (consoleCleared || filtered.isEmpty()) { consoleLogList.visibility = View.GONE; consoleEmptyState.visibility = View.VISIBLE; return }
         consoleLogList.visibility = View.VISIBLE; consoleEmptyState.visibility = View.GONE
         filtered.asReversed().forEach { entry ->
@@ -762,10 +762,10 @@ class MainActivity : Activity() {
     private fun copyConsoleLogs() {
         val selected = consoleEntries.filter { !consoleCleared && (consoleActiveLevel == "ALL" || it.level == consoleActiveLevel) }
         if (selected.isEmpty()) { Toast.makeText(this, "복사할 로그가 없습니다.", Toast.LENGTH_SHORT).show(); return }
-        val text = selected.joinToString("\n") { "${'$'}{it.timestamp} [${'$'}{it.level}] [${'$'}{it.source}] ${'$'}{it.message}" }
+        val text = selected.joinToString("\n") { "${it.timestamp} [${it.level}] [${it.source}] ${it.message}" }
         val clipboard = getSystemService(CLIPBOARD_SERVICE) as ClipboardManager
         clipboard.setPrimaryClip(ClipData.newPlainText("STUDIO console logs", text))
-        Toast.makeText(this, "${'$'}{selected.size}개 로그를 복사했습니다.", Toast.LENGTH_SHORT).show()
+        Toast.makeText(this, "${selected.size}개 로그를 복사했습니다.", Toast.LENGTH_SHORT).show()
     }
     private fun executeScript(document: ScriptDocument) {
         val future = try {
@@ -797,7 +797,7 @@ class MainActivity : Activity() {
                     }
                 }
                 val level = if (result.success) "INFO" else "ERROR"
-                appendConsoleLog(level, renderedOutput, "${'$'}{document.name}.${'$'}{document.language.fileExtension}")
+                appendConsoleLog(level, renderedOutput, "${document.name}.${document.language.fileExtension}")
                 if (::editorMiniConsole.isInitialized) editorMiniConsole.text = renderedOutput
             }
         }
