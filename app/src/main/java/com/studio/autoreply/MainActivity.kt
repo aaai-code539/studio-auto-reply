@@ -4,13 +4,17 @@ import android.app.Activity
 import android.app.AlertDialog
 import android.content.ComponentName
 import android.content.Intent
+import android.graphics.Color
 import android.os.Bundle
 import android.os.SystemClock
 import android.provider.Settings
 import android.text.InputType
+import android.view.Gravity
+import android.view.View
 import android.view.ViewGroup
 import android.widget.Button
 import android.widget.EditText
+import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
@@ -26,6 +30,11 @@ class MainActivity : Activity() {
     private lateinit var autoReplyButton: Button
     private lateinit var benchmarkButton: Button
     private lateinit var benchmarkStatus: TextView
+    private lateinit var pageHost: FrameLayout
+    private lateinit var bottomNavigation: StudioBottomNavigation
+    private lateinit var scriptRepository: ScriptRepository
+    private val pages = LinkedHashMap<Int, View>()
+    private var selectedPage = 0
     private val benchmarkExecutor = Executors.newSingleThreadExecutor()
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -33,8 +42,11 @@ class MainActivity : Activity() {
         if (StudioPrefs.autoReply(this) && !StudioPrefs.dataTransferConsent(this)) {
             StudioPrefs.setAutoReply(this, false)
         }
+        scriptRepository = ScriptRepository(this)
+        selectedPage = savedInstanceState?.getInt(STATE_SELECTED_PAGE, 0) ?: 0
         buildScreen()
         loadSettings()
+        showPage(selectedPage)
         refreshStatus()
     }
 
@@ -43,35 +55,171 @@ class MainActivity : Activity() {
         if (::status.isInitialized) refreshStatus()
     }
 
+    override fun onSaveInstanceState(outState: Bundle) {
+        outState.putInt(STATE_SELECTED_PAGE, selectedPage)
+        super.onSaveInstanceState(outState)
+    }
+
     private fun buildScreen() {
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(24, 24, 24, 24)
+            setBackgroundColor(COLOR_BACKGROUND)
         }
-        val scroll = ScrollView(this)
-        val content = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        scroll.addView(content)
 
-        content.addView(TextView(this).apply {
-            text = "STUDIO 자동 응답"
-            textSize = 25f
-        })
-        content.addView(TextView(this).apply {
-            text = "채널: " + BuildConfig.CHANNEL_NAME + " · " + BuildConfig.VERSION_NAME
-            textSize = 13f
-        })
-        status = TextView(this).apply {
-            textSize = 15f
-            setPadding(0, 20, 0, 16)
+        val header = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(20), dp(14), dp(20), dp(12))
+            setBackgroundColor(COLOR_SURFACE)
         }
+        header.addView(TextView(this).apply {
+            text = "STUDIO"
+            textSize = 21f
+            setTextColor(Color.WHITE)
+            setTypeface(null, android.graphics.Typeface.BOLD)
+        })
+        header.addView(TextView(this).apply {
+            text = "DEVELOPER WORKSPACE  ·  ${BuildConfig.VERSION_NAME}"
+            textSize = 10f
+            setTextColor(COLOR_MUTED)
+            setPadding(0, dp(3), 0, 0)
+        })
+        root.addView(header, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+        ))
+
+        pageHost = FrameLayout(this)
+        root.addView(pageHost, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f
+        ))
+
+        bottomNavigation = StudioBottomNavigation(this) { index -> showPage(index) }
+        root.addView(bottomNavigation, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+        ))
+        setContentView(root)
+
+        pages[0] = buildWorkspacePage()
+        pages[1] = buildEditorPage()
+        pages[2] = buildConsolePage()
+        pages[3] = buildSettingsPage()
+    }
+
+    private fun buildWorkspacePage(): View {
+        val content = pageContent()
+        content.addView(section("워크스페이스"))
+        content.addView(bodyText("메신저 자동화와 스크립트 프로젝트를 관리하는 STUDIO 개발 환경입니다."))
+
+        content.addView(section("실행 상태"))
+        status = bodyText("")
+        status.setPadding(dp(14), dp(14), dp(14), dp(14))
+        status.setBackgroundColor(COLOR_CARD)
         content.addView(status)
 
-        content.addView(button("알림 접근 설정 열기") {
+        content.addView(section("빠른 작업"))
+        content.addView(actionButton("알림 접근 권한 설정") {
             startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
         })
-        autoReplyButton = button("자동 답장 상태 변경") { toggleAutoReply() }
+        autoReplyButton = actionButton("자동 답장 상태 변경") { toggleAutoReply() }
         content.addView(autoReplyButton)
 
+        content.addView(section("프로젝트 구성"))
+        content.addView(infoCard(
+            "메신저 연동",
+            "Android 알림 리스너와 RemoteInput 답장 액션을 사용합니다. 답장 액션이 포함된 카카오톡 알림만 처리할 수 있습니다."
+        ))
+        content.addView(infoCard(
+            "스크립트 작업공간",
+            "앱 전용 저장공간에 스크립트 파일을 보관합니다. 에디터 탭에서 저장된 파일을 확인할 수 있습니다."
+        ))
+        return wrapPage(content)
+    }
+
+    private fun buildEditorPage(): View {
+        val content = pageContent()
+        content.addView(section("에디터"))
+        content.addView(bodyText("앱 내부 스크립트 저장소에 보관된 파일을 확인하고 편집합니다."))
+        content.addView(actionButton("스크립트 목록 새로고침") { refreshScriptList(content) })
+        refreshScriptList(content)
+        return wrapPage(content)
+    }
+
+    private fun refreshScriptList(content: LinearLayout) {
+        val startIndex = 3
+        while (content.childCount > startIndex) content.removeViewAt(startIndex)
+        val documents = try {
+            scriptRepository.list()
+        } catch (error: Exception) {
+            content.addView(bodyText("스크립트 목록을 읽지 못했습니다: ${error.message ?: "알 수 없는 오류"}"))
+            return
+        }
+
+        if (documents.isEmpty()) {
+            content.addView(infoCard(
+                "저장된 스크립트 없음",
+                "아직 앱 내부 스크립트 저장소에 파일이 없습니다. 스크립트 생성 및 다중 언어 실행 엔진은 별도 구현 단계입니다."
+            ))
+            return
+        }
+
+        content.addView(section("저장된 파일 · ${documents.size}개"))
+        documents.forEach { document ->
+            content.addView(actionButton("${document.name}  ·  ${document.language.displayName}") {
+                openScript(document.id, document.language, document.name)
+            })
+        }
+    }
+
+    private fun openScript(id: String, language: ScriptLanguage, name: String) {
+        try {
+            val document = scriptRepository.read(id, language, name)
+            val editor = EditText(this).apply {
+                setText(document.content)
+                gravity = Gravity.TOP or Gravity.START
+                minLines = 12
+                inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE or
+                    InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
+                textSize = 13f
+            }
+            val scroll = ScrollView(this).apply {
+                setPadding(dp(12), dp(8), dp(12), dp(8))
+                addView(editor)
+            }
+            AlertDialog.Builder(this)
+                .setTitle("${document.name}.${language.fileExtension}")
+                .setView(scroll)
+                .setNegativeButton("닫기", null)
+                .setPositiveButton("저장") { _, _ ->
+                    try {
+                        scriptRepository.save(document.copy(content = editor.text.toString()))
+                        Toast.makeText(this, "스크립트를 저장했습니다.", Toast.LENGTH_SHORT).show()
+                    } catch (error: Exception) {
+                        showError("저장 실패", error)
+                    }
+                }
+                .show()
+        } catch (error: Exception) {
+            showError("파일 열기 실패", error)
+        }
+    }
+
+    private fun buildConsolePage(): View {
+        val content = pageContent()
+        content.addView(section("콘솔"))
+        content.addView(bodyText("스크립트 실행 상태와 진단 결과를 확인하는 영역입니다."))
+        content.addView(infoCard(
+            "실행 엔진 상태",
+            "현재 저장소에는 ScriptRuntime 인터페이스와 실행 관리자 구조가 있지만, 등록된 언어별 실행 엔진은 아직 연결되지 않았습니다. 따라서 이 화면에서는 스크립트를 실행했다고 표시하지 않습니다."
+        ))
+        content.addView(infoCard(
+            "메신저 이벤트",
+            "알림 수신 및 자동 답장 처리 결과는 Android 알림 접근 권한과 자동 답장 설정에 따라 달라집니다."
+        ))
+        content.addView(actionButton("실행 상태 새로고침") { refreshStatus() })
+        return wrapPage(content)
+    }
+
+    private fun buildSettingsPage(): View {
+        val content = pageContent()
         content.addView(section("AI 공급자"))
         provider = field("Groq 또는 NVIDIA")
         content.addView(provider)
@@ -83,77 +231,132 @@ class MainActivity : Activity() {
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
         }
         content.addView(apiKey)
-
-        content.addView(button("설정 저장") { saveSettings() })
+        content.addView(actionButton("설정 저장") { saveSettings() })
 
         content.addView(section("AI 속도 진단"))
-        content.addView(TextView(this).apply {
-            text = "저장된 공급자와 모델로 테스트 요청 3회를 순차 실행합니다. 실제 카카오톡 답장은 보내지 않습니다. API 사용량이 발생할 수 있습니다."
-            textSize = 13f
-        })
-        benchmarkButton = button("저장된 설정으로 3회 속도 측정") { runBenchmark() }
+        content.addView(bodyText(
+            "저장된 공급자와 모델로 테스트 요청 3회를 순차 실행합니다. 실제 카카오톡 답장은 보내지 않습니다. API 사용량이 발생할 수 있습니다."
+        ))
+        benchmarkButton = actionButton("저장된 설정으로 3회 속도 측정") { runBenchmark() }
         content.addView(benchmarkButton)
-        benchmarkStatus = TextView(this).apply {
-            textSize = 14f
-            setPadding(0, 8, 0, 12)
-            text = "측정 기록 없음"
-        }
+        benchmarkStatus = bodyText("측정 기록 없음")
         content.addView(benchmarkStatus)
 
         content.addView(section("개인정보 및 데이터 전송"))
-        content.addView(TextView(this).apply {
-            text = "STUDIO는 별도 회원 계정이나 중앙 대화 저장 서버를 사용하지 않습니다. API 설정과 암호화된 API 키는 이 앱이 설치된 기기의 앱 전용 저장공간에 보관됩니다. 자동 답장을 사용하면 알림에서 확인한 상대 표시 이름과 메시지 내용이 설정한 API 주소로 전송됩니다. 기본 주소는 Groq 또는 NVIDIA이며, API 주소를 직접 변경했다면 해당 주소 운영자가 데이터를 처리합니다. API 사용 요금이 발생할 수 있습니다."
-            textSize = 13f
-        })
-        content.addView(button("AI 데이터 전송 동의 철회") {
+        content.addView(bodyText(
+            "STUDIO는 별도 회원 계정이나 중앙 대화 저장 서버를 사용하지 않습니다. API 설정과 암호화된 API 키는 이 앱이 설치된 기기의 앱 전용 저장공간에 보관됩니다. 자동 답장을 사용하면 알림에서 확인한 상대 표시 이름과 메시지 내용이 설정한 API 주소로 전송됩니다. 기본 주소는 Groq 또는 NVIDIA이며, API 주소를 직접 변경했다면 해당 주소 운영자가 데이터를 처리합니다. API 사용 요금이 발생할 수 있습니다."
+        ))
+        content.addView(actionButton("AI 데이터 전송 동의 철회") {
             StudioPrefs.setAutoReply(this, false)
             StudioPrefs.setDataTransferConsent(this, false)
             refreshStatus()
             Toast.makeText(this, "자동 답장을 끄고 AI 데이터 전송 동의를 철회했습니다.", Toast.LENGTH_LONG).show()
         })
 
-        content.addView(TextView(this).apply {
-            text = "\n기본값\nGroq: openai/gpt-oss-120b\nNVIDIA: nvidia/nemotron-3-ultra-550b-a55b\n\n" +
-                "카카오톡 알림에 답장 액션이 포함된 경우에만 동작합니다. 자동 답장을 켜기 전에 " +
-                "알림 접근 권한을 허용하고, AI 공급자·모델·키를 설정하세요. API 키는 기기 내에서 암호화해 보관합니다."
-            textSize = 13f
-        })
+        content.addView(section("기본 모델"))
+        content.addView(bodyText(
+            "Groq: openai/gpt-oss-120b\nNVIDIA: nvidia/nemotron-3-ultra-550b-a55b\n\n" +
+                "카카오톡 알림에 답장 액션이 포함된 경우에만 동작합니다. 자동 답장을 켜기 전에 알림 접근 권한을 허용하고, AI 공급자·모델·키를 설정하세요. API 키는 기기 내에서 암호화해 보관합니다."
+        ))
+        return wrapPage(content)
+    }
 
-        root.addView(scroll, LinearLayout.LayoutParams(
+    private fun showPage(index: Int) {
+        if (index !in 0..3 || !::pageHost.isInitialized) return
+        selectedPage = index
+        pageHost.removeAllViews()
+        pageHost.addView(pages[index], FrameLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT
         ))
-        setContentView(root)
+        if (::bottomNavigation.isInitialized) bottomNavigation.select(index)
+        if (index == 1) refreshScriptList(pages[index].let { (it as ScrollView).getChildAt(0) as LinearLayout })
+        if (index == 0) refreshStatus()
     }
+
+    private fun pageContent() = LinearLayout(this).apply {
+        orientation = LinearLayout.VERTICAL
+        setPadding(dp(18), dp(12), dp(18), dp(24))
+    }
+
+    private fun wrapPage(content: LinearLayout): View =
+        ScrollView(this).apply {
+            clipToPadding = false
+            addView(content, ScrollView.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            ))
+        }
 
     private fun section(value: String) = TextView(this).apply {
         text = value
-        textSize = 18f
-        setPadding(0, 22, 0, 8)
+        textSize = 17f
+        setTextColor(Color.WHITE)
+        setTypeface(null, android.graphics.Typeface.BOLD)
+        setPadding(0, dp(20), 0, dp(9))
     }
+
+    private fun bodyText(value: String) = TextView(this).apply {
+        text = value
+        textSize = 13f
+        setTextColor(COLOR_TEXT)
+        setPadding(0, dp(5), 0, dp(10))
+    }
+
+    private fun infoCard(title: String, description: String) =
+        LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(14), dp(12), dp(14), dp(12))
+            setBackgroundColor(COLOR_CARD)
+            addView(TextView(this@MainActivity).apply {
+                text = title
+                textSize = 14f
+                setTextColor(Color.WHITE)
+                setTypeface(null, android.graphics.Typeface.BOLD)
+            })
+            addView(TextView(this@MainActivity).apply {
+                text = description
+                textSize = 12f
+                setTextColor(COLOR_MUTED)
+                setPadding(0, dp(5), 0, 0)
+            })
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { bottomMargin = dp(9) }
+        }
 
     private fun field(hintText: String) = EditText(this).apply {
         hint = hintText
         setSingleLine(true)
-        textSize = 15f
+        textSize = 14f
+        setTextColor(Color.WHITE)
+        setHintTextColor(COLOR_MUTED)
+        setPadding(dp(12), dp(9), dp(12), dp(9))
+        setBackgroundColor(COLOR_CARD)
+        layoutParams = LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+        ).apply { bottomMargin = dp(8) }
     }
 
-    private fun button(label: String, action: () -> Unit) = Button(this).apply {
+    private fun actionButton(label: String, action: () -> Unit) = Button(this).apply {
         text = label
-        minHeight = 48
+        textSize = 13f
+        minHeight = dp(48)
         setOnClickListener { action() }
+        layoutParams = LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+        ).apply { bottomMargin = dp(7) }
     }
 
     private fun loadSettings() {
         provider.setText(StudioPrefs.get(this, "provider", "Groq"))
-        val p = provider.text.toString()
+        val selectedProvider = provider.text.toString()
         endpoint.setText(StudioPrefs.get(
             this, "endpoint",
-            if (p == "NVIDIA") "https://integrate.api.nvidia.com/v1/chat/completions"
+            if (selectedProvider == "NVIDIA") "https://integrate.api.nvidia.com/v1/chat/completions"
             else "https://api.groq.com/openai/v1/chat/completions"
         ))
         model.setText(StudioPrefs.get(
             this, "model",
-            if (p == "NVIDIA") "nvidia/nemotron-3-ultra-550b-a55b" else "openai/gpt-oss-120b"
+            if (selectedProvider == "NVIDIA") "nvidia/nemotron-3-ultra-550b-a55b" else "openai/gpt-oss-120b"
         ))
         apiKey.setText(SecretStore.read(this))
     }
@@ -180,7 +383,7 @@ class MainActivity : Activity() {
     }
 
     private fun runBenchmark() {
-        if (benchmarkButton.isEnabled.not()) return
+        if (!benchmarkButton.isEnabled) return
         val selected = provider.text.toString().trim()
         val selectedEndpoint = endpoint.text.toString().trim()
         val selectedModel = model.text.toString().trim()
@@ -293,8 +496,28 @@ class MainActivity : Activity() {
         autoReplyButton.text = if (StudioPrefs.autoReply(this)) "자동 답장 끄기" else "자동 답장 켜기"
     }
 
+    private fun showError(title: String, error: Exception) {
+        AlertDialog.Builder(this)
+            .setTitle(title)
+            .setMessage(error.message ?: error.javaClass.simpleName)
+            .setPositiveButton("확인", null)
+            .show()
+    }
+
+    private fun dp(value: Int): Int =
+        (value * resources.displayMetrics.density + 0.5f).toInt()
+
     override fun onDestroy() {
         benchmarkExecutor.shutdownNow()
         super.onDestroy()
+    }
+
+    companion object {
+        private const val STATE_SELECTED_PAGE = "selected_bottom_page"
+        private const val COLOR_BACKGROUND = 0xFF0B1220.toInt()
+        private const val COLOR_SURFACE = 0xFF101827.toInt()
+        private const val COLOR_CARD = 0xFF1A2638.toInt()
+        private const val COLOR_TEXT = 0xFFE6EDF7.toInt()
+        private const val COLOR_MUTED = 0xFF9AA7B8.toInt()
     }
 }
