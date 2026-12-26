@@ -313,7 +313,8 @@ class MainActivity : Activity() {
             setSingleLine(true)
         }
         val templateDescriptions = listOf(
-            "messenger-bot" to "메신저 봇  ·  메시지 핸들러와 명령어 라우터",
+            "messenger-bot" to "메신저 봇 API1  ·  response() 호환",
+            "messenger-bot-api2" to "메신저 봇 API2  ·  message 이벤트",
             "introduction" to "소개  ·  프로젝트와 스크립트 설명",
             "automation" to "자동화 스크립트  ·  작업 유틸리티와 로그"
         )
@@ -352,8 +353,12 @@ class MainActivity : Activity() {
                     ScriptLanguage.JAVASCRIPT -> "// STUDIO Automation\\nfunction runTask() {\\n    console.log('자동화 작업 시작');\\n}\\n"
                     else -> "// Automation template\\n"
                 }
+                "messenger-bot-api2" -> when (selectedLanguage) {
+                    ScriptLanguage.JAVASCRIPT -> "// STUDIO MessengerBot API2 · Rhino ES5\\nvar bot = BotManager.getCurrentBot();\\n\\nfunction onMessage(msg) {\\n    if (msg.content === \"/ping\") {\\n        msg.reply(\"pong\");\\n    }\\n}\\nbot.addListener(Event.MESSAGE, onMessage);\\n"
+                    else -> "// MessengerBot API2는 JavaScript(Rhino)에서 지원합니다.\\n"
+                }
                 else -> when (selectedLanguage) {
-                    ScriptLanguage.JAVASCRIPT -> "// STUDIO MessengerBot · Rhino\\nfunction response(room, msg, sender, isGroupChat, replier) {\\n    // 메시지 처리 로직\\n}\\n"
+                    ScriptLanguage.JAVASCRIPT -> "// STUDIO MessengerBot API1 · Rhino ES5\\nfunction response(room, msg, sender, isGroupChat, replier, imageDB) {\\n    // 메시지 처리 로직\\n}\\n"
                     ScriptLanguage.TYPESCRIPT -> "// STUDIO TypeScript\\nfunction onMessage(message: string): void {\\n    // 메시지 처리 로직\\n}\\n"
                     ScriptLanguage.PYTHON -> "# STUDIO Python\\ndef on_message(message):\\n    pass\\n"
                     ScriptLanguage.HTML -> "<!doctype html>\\n<html lang=\\\"ko\\\">\\n<head><meta charset=\\\"utf-8\\\"></head>\\n<body></body>\\n</html>\\n"
