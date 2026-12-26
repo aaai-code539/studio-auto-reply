@@ -24,6 +24,7 @@ class StudioNotificationListener : NotificationListenerService() {
         ThreadPoolExecutor.AbortPolicy()
     )
 
+    private val botRuntime by lazy { MessengerBotCompatRuntime() }
     private val schedulerLock = Any()
     private val conversationQueues = HashMap<String, ArrayDeque<PendingReply>>()
     private val activeConversations = HashSet<String>()
@@ -38,7 +39,9 @@ class StudioNotificationListener : NotificationListenerService() {
     override fun onNotificationPosted(sbn: StatusBarNotification) {
         val receivedAt = SystemClock.elapsedRealtime()
         if (sbn.packageName != KAKAO_PACKAGE) return
-        if (!StudioPrefs.autoReply(this) || !StudioPrefs.dataTransferConsent(this)) return
+        val botMode = StudioPrefs.botScriptEnabled(this)
+        val aiMode = StudioPrefs.autoReply(this) && StudioPrefs.dataTransferConsent(this)
+        if (!botMode && !aiMode) return
 
         val notification = sbn.notification ?: return
         if (notification.flags and Notification.FLAG_GROUP_SUMMARY != 0) return
@@ -49,10 +52,10 @@ class StudioNotificationListener : NotificationListenerService() {
         val message = extractText(extras).trim()
         if (message.isBlank() || message.length > MAX_INCOMING_LENGTH) return
 
-        val action = findReplyAction(notification) ?: return
-        val remoteInput = action.remoteInputs
-            ?.firstOrNull { it.allowFreeFormInput }
-            ?: return
+        val action = findReplyAction(notification)
+        val remoteInput = action?.remoteInputs?.firstOrNull { it.allowFreeFormInput }
+        if (!botMode && (action == null || remoteInput == null)) return
+        if (botMode && action != null && remoteInput == null) return
 
         val identity = sbn.key + "|" + message
         val digest = java.security.MessageDigest.getInstance("SHA-256")
@@ -68,7 +71,10 @@ class StudioNotificationListener : NotificationListenerService() {
             action = action,
             remoteInput = remoteInput,
             receivedAt = receivedAt,
-            queuedAt = queuedAt
+            queuedAt = queuedAt,
+            room = extras.getCharSequence(Notification.EXTRA_CONVERSATION_TITLE)?.toString()?.trim().orEmpty().ifBlank { title },
+            sender = title,
+            isGroup = !extras.getCharSequence(Notification.EXTRA_CONVERSATION_TITLE)?.toString()?.trim().isNullOrBlank()
         )
 
         when (admissionGate.admit(dedupeKey, queuedAt) {
@@ -175,11 +181,43 @@ class StudioNotificationListener : NotificationListenerService() {
                 "queue_remaining=$pendingCount workers=${executor.activeCount}"
         )
         try {
+            if (StudioPrefs.botScriptEnabled(this)) {
+                stage = "bot_script"
+                val scriptId = StudioPrefs.activeBotScriptId(this)
+                    ?: throw IllegalStateException("활성 MessengerBot 스크립트가 지정되지 않았습니다.")
+                val repository = ScriptRepository(this)
+                val script = repository.list().firstOrNull { it.id == scriptId }
+                    ?: throw IllegalStateException("활성 봇 스크립트를 찾을 수 없습니다.")
+                require(script.language == ScriptLanguage.JAVASCRIPT) { "MessengerBot API1/API2는 JavaScript만 지원합니다." }
+                val document = repository.read(script.id, script.language, script.name)
+                val replySubmitted = java.util.concurrent.atomic.AtomicBoolean(false)
+                val result = botRuntime.dispatch(
+                    id = document.id,
+                    scriptSource = document.content,
+                    room = task.room,
+                    message = task.message,
+                    sender = task.sender,
+                    isGroup = task.isGroup
+                ) { replyText ->
+                    val replyAction = task.action ?: throw IllegalStateException("이 알림에는 답장 액션이 없습니다.")
+                    val input = task.remoteInput ?: throw IllegalStateException("이 알림에는 텍스트 답장 입력란이 없습니다.")
+                    if (!replySubmitted.compareAndSet(false, true)) {
+                        throw IllegalStateException("한 메시지 이벤트에는 한 번만 답장할 수 있습니다.")
+                    }
+                    sendReply(replyAction, input, replyText.take(MAX_REPLY_LENGTH))
+                }
+                if (!result.success) throw IllegalStateException(result.error ?: "봇 스크립트 실행 실패")
+                Log.i(TAG, "event=" + task.eventId + " bot_script_complete runtime_ms=" + result.durationMillis)
+                return
+            }
+
             if (!StudioPrefs.autoReply(this) || !StudioPrefs.dataTransferConsent(this)) {
                 Log.i(TAG, "event=${task.eventId} skipped=auto_reply_or_consent_disabled")
                 return
             }
 
+            val replyAction = task.action ?: return
+            val input = task.remoteInput ?: return
             val aiStartedAt = SystemClock.elapsedRealtime()
             val reply = AiClient.generateReply(this, task.incoming, task.eventId).trim()
             val aiDuration = SystemClock.elapsedRealtime() - aiStartedAt
@@ -190,7 +228,7 @@ class StudioNotificationListener : NotificationListenerService() {
 
             stage = "send_submit"
             val sendStartedAt = SystemClock.elapsedRealtime()
-            sendReply(task.action, task.remoteInput, reply.take(MAX_REPLY_LENGTH))
+            sendReply(replyAction, input, reply.take(MAX_REPLY_LENGTH))
             val sendSubmitDuration = SystemClock.elapsedRealtime() - sendStartedAt
             val totalDuration = SystemClock.elapsedRealtime() - task.receivedAt
 
@@ -290,10 +328,13 @@ class StudioNotificationListener : NotificationListenerService() {
     private data class PendingReply(
         val eventId: String,
         val incoming: String,
-        val action: Notification.Action,
-        val remoteInput: RemoteInput,
+        val action: Notification.Action?,
+        val remoteInput: RemoteInput?,
         val receivedAt: Long,
-        val queuedAt: Long
+        val queuedAt: Long,
+        val room: String,
+        val sender: String,
+        val isGroup: Boolean
     )
 
     companion object {
