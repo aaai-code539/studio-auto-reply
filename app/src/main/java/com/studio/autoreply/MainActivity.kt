@@ -798,7 +798,6 @@ class MainActivity : Activity() {
                 }
                 val level = if (result.success) "INFO" else "ERROR"
                 appendConsoleLog(level, renderedOutput, "${'$'}{document.name}.${'$'}{document.language.fileExtension}")
-                consoleOutputView.text = renderedOutput
                 if (::editorMiniConsole.isInitialized) editorMiniConsole.text = renderedOutput
             }
         }
