@@ -160,14 +160,12 @@ class MainActivity : Activity() {
 
     private fun applyPretendard(view: View) {
         if (view is TextView) {
-            val isBold = view.typeface?.isBold == true
-            val font = if (isBold) {
-                resources.getFont(R.font.pretendard_bold)
-            } else {
-                resources.getFont(R.font.pretendard_regular)
+            // 코드 입력창과 콘솔은 고정폭 글꼴을 유지하고, 나머지 UI는 굵은 Pretendard로 통일합니다.
+            val currentTypeface = view.typeface
+            if (currentTypeface?.isFixedPitch != true) {
+                view.typeface = resources.getFont(R.font.pretendard_bold)
+                view.paint.isFakeBoldText = false
             }
-            view.typeface = font
-            view.paint.isFakeBoldText = !isBold
         }
         if (view is ViewGroup) {
             for (index in 0 until view.childCount) {
