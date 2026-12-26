@@ -295,6 +295,7 @@ class MainActivity : Activity() {
         if (index !in 0..3 || !::pageHost.isInitialized) return
         selectedPage = index
         pageHost.removeAllViews()
+        applyPretendard(pages[index])
         pageHost.addView(pages[index], FrameLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT
         ))
