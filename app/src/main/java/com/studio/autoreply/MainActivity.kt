@@ -368,14 +368,14 @@ class MainActivity : Activity() {
             }
             val template = when (selectedTemplate) {
                 "introduction" -> when (selectedLanguage) {
-                    ScriptLanguage.JAVASCRIPT -> """# STUDIO 프로젝트 소개
-# 프로젝트 목적:
-# 주요 기능:
-# 실행 방법:
-# 사용 API:
-# 주의 사항:
-#
-# 스크립트 설명은 아래에 자유롭게 작성하세요.
+                    ScriptLanguage.JAVASCRIPT -> """// STUDIO 프로젝트 소개
+// 프로젝트 목적:
+// 주요 기능:
+// 실행 방법:
+// 사용 API:
+// 주의 사항:
+//
+// 스크립트 설명은 아래에 자유롭게 작성하세요.
 """
                     else -> "// STUDIO 프로젝트 소개\\n// 프로젝트 목적 / 주요 기능 / 실행 방법 / 스크립트 설명\\n"
                 }
