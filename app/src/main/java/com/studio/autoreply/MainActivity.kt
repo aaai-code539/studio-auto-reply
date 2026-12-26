@@ -541,13 +541,10 @@ class MainActivity : Activity() {
             .show()
     }
 
-    private fun roundedBackground(color: Int, radiusDp: Float, topLeftDp: Float = radiusDp, topRightDp: Float = radiusDp): GradientDrawable =
+    private fun roundedBackground(color: Int, radiusDp: Float): GradientDrawable =
         GradientDrawable().apply {
             setColor(color)
-            val tl = dp(topLeftDp.toInt()).toFloat()
-            val tr = dp(topRightDp.toInt()).toFloat()
-            val radius = dp(radiusDp.toInt()).toFloat()
-            cornerRadii = floatArrayOf(tl, tl, tr, tr, radius, radius, radius, radius)
+            cornerRadius = dp(radiusDp.toInt()).toFloat()
         }
 
     private fun dp(value: Int): Int =
