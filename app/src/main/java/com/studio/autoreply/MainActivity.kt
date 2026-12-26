@@ -557,7 +557,7 @@ class MainActivity : Activity() {
     private fun updateEditorLineNumbers() {
         if (!::editorContent.isInitialized || !::editorLineNumbers.isInitialized) return
         val lineCount = editorContent.text.toString().count { it == '\\n' } + 1
-        editorLineNumbers.text = (1..lineCount).joinToString("\\n")
+        editorLineNumbers.text = (1..lineCount).joinToString("\n")
     }
 
     private fun applyEditorSyntaxHighlighting() {
