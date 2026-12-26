@@ -785,7 +785,6 @@ class MainActivity : Activity() {
                 )
             }
             runOnUiThread {
-                if (!::consoleOutputView.isInitialized) return@runOnUiThread
                 val statusText = if (result.success) "성공" else "실패"
                 val outputText = result.output.ifBlank { "(출력 없음)" }
                 val renderedOutput = buildString {
