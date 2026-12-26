@@ -346,15 +346,9 @@ class MainActivity : Activity() {
     }
 
     private fun refreshScriptList(content: LinearLayout) {
-        val listStart = content.indexOfChild(content.childrenSequence().firstOrNull {
-            it is TextView && (it as TextView).text.toString().startsWith("프로젝트 파일")
-        })
-        val anchor = if (listStart >= 0) listStart + 2 else 3
-        val editorSection = content.childrenSequence().firstOrNull {
-            it is TextView && (it as TextView).text.toString() == "편집기"
-        }
-        val editorIndex = if (editorSection != null) content.indexOfChild(editorSection) else content.childCount
-        while (content.childCount > anchor && content.childAt(anchor) !== editorSection) {
+        val anchor = 6
+        val editorSection = content.getChildAt(anchor)
+        while (content.childCount > anchor && content.getChildAt(anchor) !== editorSection) {
             content.removeViewAt(anchor)
         }
         val selectedLanguage = ScriptLanguage.values().getOrNull(
