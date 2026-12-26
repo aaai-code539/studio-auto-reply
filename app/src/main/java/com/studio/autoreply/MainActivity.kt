@@ -256,31 +256,73 @@ class MainActivity : Activity() {
 
     private fun buildSettingsPage(): View {
         val content = pageContent()
-        content.addView(section("AI 공급자"))
+        content.addView(section("개발 환경"))
+        content.addView(bodyText(
+            "STUDIO의 핵심은 스크립트와 메신저 자동화입니다. RPG, 출석체크, 입퇴장 감지, 공지 봇 등 AI가 필요 없는 프로젝트는 AI 공급자나 API 키를 설정하지 않고 개발할 수 있습니다."
+        ))
+        content.addView(infoCard(
+            "AI는 선택 기능",
+            "AI 공급자는 AI 자동 답장처럼 생성형 AI가 필요한 기능에서만 사용합니다. 사용하지 않는다면 아래 설정을 열거나 API 키를 등록할 필요가 없습니다."
+        ))
+
+        content.addView(section("선택적 통합"))
+        content.addView(bodyText(
+            "AI 자동 답장을 사용하려는 경우에만 설정하세요. 설정을 열지 않아도 일반 스크립트 개발과 메신저 이벤트 사용에는 영향이 없습니다."
+        ))
+
+        val aiSettings = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            visibility = View.GONE
+        }
+        aiSettings.addView(section("AI 공급자"))
         provider = field("Groq 또는 NVIDIA")
-        content.addView(provider)
-        endpoint = field("API Endpoint")
-        content.addView(endpoint)
+        aiSettings.addView(provider)
+        endpoint = field("HTTPS API Endpoint")
+        aiSettings.addView(endpoint)
         model = field("모델 ID")
-        content.addView(model)
+        aiSettings.addView(model)
         apiKey = field("API Key").apply {
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
         }
-        content.addView(apiKey)
-        content.addView(actionButton("설정 저장") { saveSettings() })
+        aiSettings.addView(apiKey)
+        aiSettings.addView(actionButton("AI 연결 설정 저장") { saveSettings() })
 
-        content.addView(section("AI 속도 진단"))
-        content.addView(bodyText(
+        aiSettings.addView(section("AI 속도 진단"))
+        aiSettings.addView(bodyText(
             "저장된 공급자와 모델로 테스트 요청 3회를 순차 실행합니다. 실제 카카오톡 답장은 보내지 않습니다. API 사용량이 발생할 수 있습니다."
         ))
         benchmarkButton = actionButton("저장된 설정으로 3회 속도 측정") { runBenchmark() }
-        content.addView(benchmarkButton)
+        aiSettings.addView(benchmarkButton)
         benchmarkStatus = bodyText("측정 기록 없음")
-        content.addView(benchmarkStatus)
+        aiSettings.addView(benchmarkStatus)
 
-        content.addView(section("개인정보 및 데이터 전송"))
+        aiSettings.addView(section("AI 데이터 전송"))
+        aiSettings.addView(bodyText(
+            "AI 자동 답장을 켜고 데이터 전송에 동의한 경우에만 카카오톡 알림의 상대 표시 이름과 메시지 내용이 설정한 HTTPS API 주소로 전송됩니다. API 설정과 암호화된 API 키는 기기의 앱 전용 저장공간에 보관됩니다. 외부 API 사용 요금이 발생할 수 있습니다."
+        ))
+        aiSettings.addView(actionButton("AI 데이터 전송 동의 철회") {
+            StudioPrefs.setAutoReply(this, false)
+            StudioPrefs.setDataTransferConsent(this, false)
+            refreshStatus()
+            Toast.makeText(this, "자동 답장을 끄고 AI 데이터 전송 동의를 철회했습니다.", Toast.LENGTH_LONG).show()
+        })
+        aiSettings.addView(section("기본 모델"))
+        aiSettings.addView(bodyText(
+            "Groq: openai/gpt-oss-120b\nNVIDIA: nvidia/nemotron-3-ultra-550b-a55b\n\n" +
+                "카카오톡 AI 자동 답장에만 사용됩니다. API 키는 기기 내에서 암호화해 보관합니다."
+        ))
+
+        val toggleAiSettings = actionButton("AI 통합 설정 열기") {
+            val expanded = aiSettings.visibility != View.VISIBLE
+            aiSettings.visibility = if (expanded) View.VISIBLE else View.GONE
+            (it as Button).text = if (expanded) "AI 통합 설정 닫기" else "AI 통합 설정 열기"
+        }
+        content.addView(toggleAiSettings)
+        content.addView(aiSettings)
+
+        content.addView(section("개인정보"))
         content.addView(bodyText(
-            "STUDIO는 별도 회원 계정이나 중앙 대화 저장 서버를 사용하지 않습니다. API 설정과 암호화된 API 키는 이 앱이 설치된 기기의 앱 전용 저장공간에 보관됩니다. 자동 답장을 사용하면 알림에서 확인한 상대 표시 이름과 메시지 내용이 설정한 API 주소로 전송됩니다. 기본 주소는 Groq 또는 NVIDIA이며, API 주소를 직접 변경했다면 해당 주소 운영자가 데이터를 처리합니다. API 사용 요금이 발생할 수 있습니다."
+            "AI 기능을 사용하지 않는 경우 메시지 내용은 AI 공급자에게 전송되지 않습니다. 알림 접근 권한은 Android 설정에서 직접 관리할 수 있습니다."
         ))
         content.addView(actionButton("개인정보 처리방침 열기") {
             try {
@@ -289,18 +331,6 @@ class MainActivity : Activity() {
                 Toast.makeText(this, "웹 브라우저를 열 수 없습니다.", Toast.LENGTH_LONG).show()
             }
         })
-        content.addView(actionButton("AI 데이터 전송 동의 철회") {
-            StudioPrefs.setAutoReply(this, false)
-            StudioPrefs.setDataTransferConsent(this, false)
-            refreshStatus()
-            Toast.makeText(this, "자동 답장을 끄고 AI 데이터 전송 동의를 철회했습니다.", Toast.LENGTH_LONG).show()
-        })
-
-        content.addView(section("기본 모델"))
-        content.addView(bodyText(
-            "Groq: openai/gpt-oss-120b\nNVIDIA: nvidia/nemotron-3-ultra-550b-a55b\n\n" +
-                "카카오톡 알림에 답장 액션이 포함된 경우에만 동작합니다. 자동 답장을 켜기 전에 알림 접근 권한을 허용하고, AI 공급자·모델·키를 설정하세요. API 키는 기기 내에서 암호화해 보관합니다."
-        ))
         return wrapPage(content)
     }
 
@@ -501,7 +531,7 @@ class MainActivity : Activity() {
             return
         }
         if (SecretStore.read(this).isBlank()) {
-            Toast.makeText(this, "먼저 API 키를 저장하세요.", Toast.LENGTH_LONG).show()
+            Toast.makeText(this, "설정 탭의 'AI 통합 설정'에서 API 키를 등록하세요.", Toast.LENGTH_LONG).show()
             return
         }
         if (!StudioPrefs.dataTransferConsent(this)) {
@@ -519,7 +549,7 @@ class MainActivity : Activity() {
                 "자동 답장을 생성하기 위해 카카오톡 알림에서 확인한 상대 표시 이름과 메시지 내용이 " +
                     "현재 설정한 API 주소로 전송됩니다. 기본 주소는 Groq 또는 NVIDIA이며, API 주소를 직접 변경했다면 해당 주소 운영자가 데이터를 처리합니다. " +
                     "STUDIO는 이 대화 내용을 자체 서버에 저장하지 않습니다. API 사용 요금은 해당 API 계정에 청구될 수 있습니다. " +
-                    "동의하지 않으면 자동 답장을 켜지 마세요. 설정 화면의 'AI 데이터 전송 동의 철회'로 언제든 동의를 철회할 수 있습니다."
+                    "AI 자동 답장 기능을 사용하지 않는다면 동의하거나 공급자를 설정할 필요가 없습니다. 설정 탭의 'AI 통합 설정'에서 언제든 동의를 철회할 수 있습니다."
             )
             .setNegativeButton("취소", null)
             .setPositiveButton("동의하고 자동 답장 켜기") { _, _ ->
