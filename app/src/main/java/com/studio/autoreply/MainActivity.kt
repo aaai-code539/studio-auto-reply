@@ -395,7 +395,7 @@ class MainActivity : Activity() {
                 override fun onItemSelected(
                     parent: android.widget.AdapterView<*>?, view: View?, position: Int, id: Long
                 ) {
-                    if (::editorFileTitle.isInitialized && activeDocument?.language != ScriptLanguage.values().getOrNull(position)) {
+                    if (::editorFileTitle.isInitialized && ::editorContent.isInitialized && activeDocument?.language != ScriptLanguage.values().getOrNull(position)) {
                         activeDocument = null
                         editorFileTitle.text = "파일을 선택하세요"
                         editorContent.setText("")
@@ -787,7 +787,10 @@ class MainActivity : Activity() {
         pageHost.addView(page, FrameLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT
         ))
-        if (::bottomNavigation.isInitialized) bottomNavigation.select(index)
+        if (::bottomNavigation.isInitialized) {
+            bottomNavigation.select(index)
+            bottomNavigation.visibility = if (index == 2) View.GONE else View.VISIBLE
+        }
         if (index == 0) refreshStatus()
     }
 
