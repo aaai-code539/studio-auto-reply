@@ -28,6 +28,9 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
+      - name: Prepare bundled Pretendard fonts
+        run: bash .github/scripts/prepare-pretendard.sh
+
       - name: Check signing secrets
         id: signing
         shell: bash
