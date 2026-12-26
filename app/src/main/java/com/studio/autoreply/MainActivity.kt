@@ -216,10 +216,17 @@ class MainActivity : Activity() {
             "알림 권한은 카카오톡 알림 이벤트를 사용하는 프로젝트에만 필요합니다. 일반 스크립트, RPG 로직, 파일 편집에는 AI 공급자나 API 키가 필요하지 않습니다."
         ))
 
-        content.addView(section("MessengerBot API1 / API2"))
+        content.addView(section("MessengerBot API 안내"))
         content.addView(infoCard(
-            "메신저 봇 런타임",
-            "API1 response()와 API2 message/command 이벤트를 지원합니다. JavaScript 파일을 열고 에디터에서 MessengerBot으로 지정하세요."
+            "API1 · response()",
+            "메신저봇R API1 방식의 response(room, msg, sender, isGroupChat, replier, imageDB) 진입점을 사용하는 기존 스크립트 형식입니다. 아래 프로젝트 생성 화면에서 API1 예제 템플릿을 선택할 수 있습니다."
+        ))
+        content.addView(infoCard(
+            "API2 · message 이벤트",
+            "메신저봇R API2 방식의 BotManager 및 Event.MESSAGE 리스너를 사용하는 스크립트 형식입니다. 아래 프로젝트 생성 화면에서 API2 예제 템플릿을 선택할 수 있습니다."
+        ))
+        content.addView(bodyText(
+            "중요: 현재 STUDIO는 API1/API2 실행 브리지를 연결한 상태가 아닙니다. 이 항목은 형식 안내와 예제 코드 템플릿이며, 실제 메신저봇 런타임 지원을 의미하지 않습니다."
         ))
         content.addView(actionButton("MessengerBot 실행 끄기") {
             StudioPrefs.setBotScriptEnabled(this, false)
@@ -312,7 +319,20 @@ class MainActivity : Activity() {
         }
         content.addView(languageGrid)
 
-        content.addView(section("2. 프로젝트 템플릿"))
+        content.addView(section("2. API 소개"))
+        content.addView(infoCard(
+            "MessengerBot API1 · response()",
+            "기존 API1 스크립트에서 사용하는 함수 진입 방식입니다. 메시지가 들어오면 response(room, msg, sender, isGroupChat, replier, imageDB)가 호출되는 형태로 코드를 구성합니다. API1 설명은 템플릿 선택 여부와 관계없이 항상 여기서 확인할 수 있습니다."
+        ))
+        content.addView(infoCard(
+            "MessengerBot API2 · BotManager",
+            "API2는 BotManager에서 현재 봇을 가져오고 Event.MESSAGE 리스너에 메시지 처리 함수를 등록하는 이벤트 방식입니다. API2 설명도 API1과 별도로 항상 표시됩니다."
+        ))
+        content.addView(bodyText(
+            "주의: 현재 앱에는 MessengerBot API1/API2 실제 실행 브리지가 연결되어 있지 않습니다. 아래 API1/API2 항목은 예제 코드 템플릿이며, 생성된 프로젝트가 곧바로 메신저봇 API를 실행하는 것은 아닙니다."
+        ))
+
+        content.addView(section("3. 프로젝트 템플릿 선택"))
         val templateButtons = LinkedHashMap<String, Button>()
         val nameInput = field("프로젝트 이름").apply {
             setText("new-project")
@@ -320,45 +340,57 @@ class MainActivity : Activity() {
         }
         val templatePreview = infoCard(
             "선택한 템플릿 · 일반 프로젝트",
-            "MessengerBot API를 사용하지 않는 독립 프로젝트입니다. 필요할 때 API1 또는 API2 템플릿으로 변경할 수 있습니다."
+            "API를 사용하지 않는 독립 프로젝트입니다."
         )
         val templateDescriptions = listOf(
             "none" to "일반 프로젝트 · API 없음",
-            "messenger-bot" to "MessengerBot API1",
-            "messenger-bot-api2" to "MessengerBot API2",
+            "messenger-bot" to "API1 예제 템플릿",
+            "messenger-bot-api2" to "API2 예제 템플릿",
             "introduction" to "프로젝트 소개 문서"
         )
+        fun renderTemplateSelection() {
+            templateButtons.forEach { (key, view) ->
+                view.background = roundedBackground(
+                    if (key == selectedTemplate) COLOR_ACCENT else COLOR_CARD, 12f
+                )
+                view.setTextColor(if (key == selectedTemplate) COLOR_BACKGROUND else COLOR_TEXT)
+            }
+            val description = when (selectedTemplate) {
+                "none" -> "API 연결 없이 독립적인 스크립트와 로직을 작성하는 일반 프로젝트입니다."
+                "messenger-bot-api2" -> "API2 예제 코드 템플릿입니다. API2 소개는 위 안내에서 언제든 확인할 수 있습니다."
+                "introduction" -> "프로젝트 목적, 사용 방법, 스크립트 설명을 작성하는 소개 문서를 생성합니다."
+                else -> "API1 response() 예제 코드 템플릿입니다. API1 소개는 위 안내에서 언제든 확인할 수 있습니다."
+            }
+            val title = when (selectedTemplate) {
+                "none" -> "선택됨 · 일반 프로젝트 (API 없음)"
+                "messenger-bot-api2" -> "선택됨 · API2 예제"
+                "introduction" -> "선택됨 · 프로젝트 소개 문서"
+                else -> "선택됨 · API1 예제"
+            }
+            (templatePreview.getChildAt(0) as TextView).text = title
+            (templatePreview.getChildAt(1) as TextView).text = description
+            nameInput.setText(when (selectedTemplate) {
+                "none" -> "new-project"
+                "introduction" -> "project-introduction"
+                "messenger-bot-api2" -> "messenger-bot-api2-v1"
+                else -> "messenger-bot-api1-v1"
+            })
+        }
         templateDescriptions.forEach { (template, label) ->
             val button = actionButton(label) {
                 selectedTemplate = template
-                templateButtons.forEach { (key, view) ->
-                    view.background = roundedBackground(if (key == selectedTemplate) COLOR_ACCENT else COLOR_CARD, 12f)
-                    view.setTextColor(if (key == selectedTemplate) COLOR_BACKGROUND else COLOR_TEXT)
-                }
-                nameInput.setText(if (template == "none") "new-project" else "$template-v1")
-                val description = when (template) {
-                    "none" -> "MessengerBot API를 연결하지 않는 일반 프로젝트입니다. API 선택 없이 독립적인 스크립트와 로직을 작성할 수 있습니다."
-                    "messenger-bot-api2" -> "API2용 JavaScript 스크립트입니다. BotManager의 message 이벤트를 등록하는 예제 파일을 생성합니다."
-                    "introduction" -> "프로젝트 목적, 사용 방법, 스크립트 설명을 직접 작성할 수 있는 README 성격의 소개 파일을 생성합니다."
-                    else -> "API1 response() 진입점과 replier.reply() 사용 예제가 포함된 JavaScript 스크립트를 생성합니다."
-                }
-                val title = when (template) {
-                    "none" -> "선택한 템플릿 · 일반 프로젝트(API 없음)"
-                    "messenger-bot-api2" -> "선택한 템플릿 · MessengerBot API2"
-                    "introduction" -> "선택한 템플릿 · 프로젝트 소개"
-                    else -> "선택한 템플릿 · MessengerBot API1"
-                }
-                (templatePreview.getChildAt(0) as TextView).text = title
-                (templatePreview.getChildAt(1) as TextView).text = description
+                renderTemplateSelection()
             }
             templateButtons[template] = button
             content.addView(button)
         }
+        content.addView(actionButton("API 선택 해제 · 일반 프로젝트로 전환") {
+            selectedTemplate = "none"
+            renderTemplateSelection()
+            Toast.makeText(this, "API 템플릿 선택을 해제했습니다.", Toast.LENGTH_SHORT).show()
+        })
         content.addView(templatePreview)
-        templateButtons.forEach { (key, button) ->
-            button.background = roundedBackground(if (key == selectedTemplate) COLOR_ACCENT else COLOR_CARD, 12f)
-            button.setTextColor(if (key == selectedTemplate) COLOR_BACKGROUND else COLOR_TEXT)
-        }
+        renderTemplateSelection()
 
         content.addView(section("3. 프로젝트 이름"))
         content.addView(nameInput)
@@ -397,8 +429,7 @@ var bot = BotManager.getCurrentBot();
 function onMessage(msg) {
     if (msg.content === "/ping") {
         msg.reply("pong");
-    }
-}
+    }}
 bot.addListener(Event.MESSAGE, onMessage);
 """
                     else -> "// MessengerBot API2는 JavaScript(Rhino)에서 지원합니다.\\n"
@@ -797,7 +828,6 @@ function response(room, msg, sender, isGroupChat, replier, imageDB) {
             showError("파일 열기 실패", error)
         }
     }
-
     private fun buildConsolePage(): View {
         val content = pageContent()
         val header = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
