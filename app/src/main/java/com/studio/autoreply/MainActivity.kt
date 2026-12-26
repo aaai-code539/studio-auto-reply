@@ -301,7 +301,7 @@ class MainActivity : Activity() {
         }
         val templateDescriptions = listOf(
             "messenger-bot" to "메신저 봇  ·  메시지 핸들러와 명령어 라우터",
-            "rpg-bot" to "RPG 봇  ·  플레이어 스탯, 인벤토리, 전투",
+            "introduction" to "소개  ·  프로젝트와 스크립트 설명",
             "automation" to "자동화 스크립트  ·  작업 유틸리티와 로그"
         )
         templateDescriptions.forEach { (template, label) ->
@@ -321,12 +321,8 @@ class MainActivity : Activity() {
             button.setTextColor(if (key == selectedTemplate) COLOR_BACKGROUND else COLOR_TEXT)
         }
 
-        content.addView(section("3. 이름 및 저장 위치"))
+        content.addView(section("3. 프로젝트 이름"))
         content.addView(nameInput)
-        content.addView(bodyText("저장 위치 · 앱 전용 안전 저장공간").apply {
-            setTextColor(COLOR_MUTED)
-        })
-        content.addView(bodyText("Android/data 내부 앱 전용 영역에 저장됩니다. 임의 경로 입력은 지원하지 않습니다."))
 
         content.addView(actionButton("프로젝트 생성하기") {
             val name = nameInput.text.toString().trim()
@@ -335,9 +331,9 @@ class MainActivity : Activity() {
                 return@actionButton
             }
             val template = when (selectedTemplate) {
-                "rpg-bot" -> when (selectedLanguage) {
-                    ScriptLanguage.JAVASCRIPT -> "// STUDIO RPG Bot\\nvar players = {};\\n\\nfunction onMessage(message) {\\n    // 플레이어 상태와 전투 로직을 작성하세요.\\n}\\n"
-                    else -> "// RPG bot template\\n"
+                "introduction" -> when (selectedLanguage) {
+                    ScriptLanguage.JAVASCRIPT -> "// STUDIO 소개\\n// 이 프로젝트의 목적과 동작을 설명하세요.\\n\\nfunction getIntroduction() {\\n    return \"프로젝트 소개를 작성하세요.\";\\n}\\n"
+                    else -> "// STUDIO Introduction\\n// 프로젝트의 목적과 동작을 설명하세요.\\n"
                 }
                 "automation" -> when (selectedLanguage) {
                     ScriptLanguage.JAVASCRIPT -> "// STUDIO Automation\\nfunction runTask() {\\n    console.log('자동화 작업 시작');\\n}\\n"
