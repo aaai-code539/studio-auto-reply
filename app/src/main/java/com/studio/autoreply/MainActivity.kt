@@ -61,20 +61,24 @@ class MainActivity : Activity() {
     }
 
     private fun buildScreen() {
+        window.statusBarColor = COLOR_BACKGROUND
+        window.navigationBarColor = COLOR_SURFACE
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setBackgroundColor(COLOR_BACKGROUND)
+            clipToPadding = false
         }
 
         val header = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(20), dp(14), dp(20), dp(12))
+            val sideInset = dp(if (resources.configuration.screenWidthDp >= 600) 28 else 16)
+            setPadding(sideInset, dp(12), sideInset, dp(10))
             setBackgroundColor(COLOR_SURFACE)
         }
         header.addView(TextView(this).apply {
             text = "STUDIO"
             textSize = 21f
-            setTextColor(Color.WHITE)
+            setTextColor(COLOR_ACCENT)
             setTypeface(null, android.graphics.Typeface.BOLD)
         })
         header.addView(TextView(this).apply {
@@ -94,7 +98,7 @@ class MainActivity : Activity() {
 
         bottomNavigation = StudioBottomNavigation(this) { index -> showPage(index) }
         root.addView(bottomNavigation, LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            ViewGroup.LayoutParams.MATCH_PARENT, dp(68)
         ))
         setContentView(root)
 
@@ -275,23 +279,22 @@ class MainActivity : Activity() {
 
     private fun pageContent() = LinearLayout(this).apply {
         orientation = LinearLayout.VERTICAL
-        setPadding(dp(18), dp(12), dp(18), dp(24))
+        val sideInset = dp(if (resources.configuration.screenWidthDp >= 600) 28 else 16)
+        setPadding(sideInset, dp(10), sideInset, dp(20))
     }
 
     private fun wrapPage(content: LinearLayout): View =
         ScrollView(this).apply {
             clipToPadding = false
-            addView(content, ViewGroup.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
-            ))
+            addView(content)
         }
 
     private fun section(value: String) = TextView(this).apply {
         text = value
         textSize = 17f
-        setTextColor(Color.WHITE)
+        setTextColor(COLOR_ACCENT)
         setTypeface(null, android.graphics.Typeface.BOLD)
-        setPadding(0, dp(20), 0, dp(9))
+        setPadding(0, dp(16), 0, dp(8))
     }
 
     private fun bodyText(value: String) = TextView(this).apply {
@@ -341,6 +344,8 @@ class MainActivity : Activity() {
         textSize = 13f
         minHeight = dp(48)
         setOnClickListener { action() }
+        backgroundTintList = android.content.res.ColorStateList.valueOf(COLOR_ACCENT)
+        setTextColor(0xFF202712.toInt())
         layoutParams = LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
         ).apply { bottomMargin = dp(7) }
@@ -514,6 +519,7 @@ class MainActivity : Activity() {
 
     companion object {
         private const val STATE_SELECTED_PAGE = "selected_bottom_page"
+        private const val COLOR_ACCENT = 0xFFBCCF5F.toInt()
         private const val COLOR_BACKGROUND = 0xFF0B1220.toInt()
         private const val COLOR_SURFACE = 0xFF101827.toInt()
         private const val COLOR_CARD = 0xFF1A2638.toInt()
