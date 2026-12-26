@@ -11,6 +11,8 @@ import android.os.Bundle
 import android.os.SystemClock
 import android.provider.Settings
 import android.text.InputType
+import android.text.Spannable
+import android.text.style.ForegroundColorSpan
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
@@ -467,6 +469,7 @@ class MainActivity : Activity() {
                 override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
                 override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
                     updateEditorLineNumbers()
+                    applyEditorSyntaxHighlighting()
                     if (activeDocument != null) updateEditorStatus(true)
                 }
                 override fun afterTextChanged(s: android.text.Editable?) = Unit
@@ -479,9 +482,17 @@ class MainActivity : Activity() {
                     val end = selectionEnd.coerceAtLeast(start)
                     text?.replace(start, end, "  ")
                     setSelection(start + 2)
+                    updateEditorStatus(activeDocument != null)
                     true
-                } else false
+                } else {
+                    if (event.action == android.view.KeyEvent.ACTION_UP) {
+                        updateEditorStatus(activeDocument != null)
+                    }
+                    false
+                }
             }
+            setOnClickListener { updateEditorStatus(activeDocument != null) }
+            setOnFocusChangeListener { _, _ -> updateEditorStatus(activeDocument != null) }
         }
         editorArea.addView(editorContent, LinearLayout.LayoutParams(
             0, ViewGroup.LayoutParams.MATCH_PARENT, 1f
@@ -549,10 +560,45 @@ class MainActivity : Activity() {
         editorLineNumbers.text = (1..lineCount).joinToString("\\n")
     }
 
+    private fun applyEditorSyntaxHighlighting() {
+        if (!::editorContent.isInitialized) return
+        val editable = editorContent.text ?: return
+        if (editable.length > MAX_HIGHLIGHT_CHARACTERS) return
+
+        val source = editable.toString()
+        val patterns = listOf(
+            Regex("//[^\\n]*|#[^\\n]*") to 0xFF8995A7.toInt(),
+            Regex("\"(?:\\\\.|[^\"\\\\])*\"|'(?:\\\\.|[^'\\\\])*'") to 0xFF34D399.toInt(),
+            Regex("\\b(const|let|var|function|return|if|else|for|while|class|new|this|try|catch|throw|true|false|null|undefined)\\b") to COLOR_ACCENT,
+            Regex("\\b\\d+(?:\\.\\d+)?\\b") to 0xFFFBBF24.toInt()
+        )
+
+        val cursor = editorContent.selectionStart.coerceIn(0, editable.length)
+        editable.getSpans(0, editable.length, ForegroundColorSpan::class.java)
+            .forEach { editable.removeSpan(it) }
+
+        patterns.forEach { (pattern, color) ->
+            pattern.findAll(source).forEach { match ->
+                editable.setSpan(
+                    ForegroundColorSpan(color),
+                    match.range.first,
+                    match.range.last + 1,
+                    Spannable.SPAN_EXCLUSIVE_EXCLUSIVE
+                )
+            }
+        }
+        editorContent.setSelection(cursor.coerceAtMost(editable.length))
+    }
+
     private fun updateEditorStatus(dirty: Boolean) {
         if (::editorSaveStatus.isInitialized) {
-            editorSaveStatus.text = if (dirty) "수정됨 · 미저장" else "저장됨"
+            editorSaveStatus.text = if (dirty) "● 수정됨 · 미저장" else "저장됨"
             editorSaveStatus.setTextColor(if (dirty) COLOR_WARNING else COLOR_MUTED)
+        }
+        if (::editorFileTitle.isInitialized && activeDocument != null) {
+            val suffix = if (dirty) "  ●" else ""
+            editorFileTitle.text =
+                "${activeDocument!!.name}.${activeDocument!!.language.fileExtension}$suffix"
         }
         if (::editorCursorStatus.isInitialized && ::editorContent.isInitialized) {
             val cursor = editorContent.selectionStart.coerceAtLeast(0)
@@ -625,6 +671,7 @@ class MainActivity : Activity() {
             editorContent.isEnabled = true
             editorContent.setSelection(editorContent.text.length)
             updateEditorLineNumbers()
+            applyEditorSyntaxHighlighting()
             updateEditorStatus(false)
             showPage(2)
         } catch (error: Exception) {
@@ -1045,6 +1092,7 @@ class MainActivity : Activity() {
 
     companion object {
         private const val STATE_SELECTED_PAGE = "selected_bottom_page"
+        private const val MAX_HIGHLIGHT_CHARACTERS = 20_000
         private const val PRIVACY_POLICY_URL = "https://aaai-code539.github.io/studio-auto-reply/privacy-policy.html"
         private const val COLOR_ACCENT = 0xFFBCCF5F.toInt()
         private const val COLOR_BACKGROUND = 0xFF0B1220.toInt()
