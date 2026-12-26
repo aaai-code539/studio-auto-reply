@@ -61,7 +61,7 @@ class StudioNotificationListener : NotificationListenerService() {
         if (quickReply != null && (action == null || remoteInput == null)) return
         if (!botMode && (action == null || remoteInput == null)) return
 
-        val identity = sbn.key + "|" + message
+        val identity = sbn.key + "|" + sbn.postTime + "|" + message
         val digest = java.security.MessageDigest.getInstance("SHA-256")
             .digest(identity.toByteArray(Charsets.UTF_8))
         val dedupeKey = digest.joinToString("") { byte -> "%02x".format(byte) }
