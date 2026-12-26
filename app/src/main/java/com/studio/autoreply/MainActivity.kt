@@ -219,7 +219,7 @@ class MainActivity : Activity() {
         content.addView(section("기본 응답"))
         content.addView(infoCard(
             "로컬 빠른 명령 · AI/API 키 불필요",
-            "!ping 또는 !핑에는 pong, !help 또는 !도움말에는 명령 안내를 답장합니다. 앱 내부에서 문자열만 판별하므로 AI 네트워크 요청을 기다리지 않습니다. 목표 처리 구간은 10~50ms이며, 실제 수신·전송 시간은 Android와 카카오톡 알림 상태에 따라 달라집니다."
+            "!ping 또는 !핑에는 pong, !help 또는 !도움말에는 명령 안내를 답장합니다. 앱 내부에서 문자열만 판별하므로 AI 네트워크 요청을 기다리지 않습니다. MessengerBot 스크립트가 켜져 있으면 사용자 스크립트가 우선합니다. 목표 처리 구간은 10~50ms이며, 실제 수신·전송 시간은 Android와 카카오톡 알림 상태에 따라 달라집니다."
         ))
         lateinit var quickReplyButton: Button
         quickReplyButton = actionButton(
@@ -338,11 +338,11 @@ class MainActivity : Activity() {
         content.addView(section("2. API 소개"))
         content.addView(infoCard(
             "MessengerBot API1 · response()",
-            "기존 API1 스크립트에서 사용하는 함수 진입 방식입니다. 메시지가 들어오면 response(room, msg, sender, isGroupChat, replier, imageDB)가 호출되는 형태로 코드를 구성합니다. API1 설명은 템플릿 선택 여부와 관계없이 항상 여기서 확인할 수 있습니다."
+            "호환 런타임은 수신된 알림 메시지마다 response(room, msg, sender, isGroupChat, replier, imageDB)를 호출하며 replier.reply()를 실제 알림 답장 액션에 연결합니다. imageDB는 빈 객체로 전달됩니다."
         ))
         content.addView(infoCard(
             "MessengerBot API2 · BotManager",
-            "API2는 BotManager에서 현재 봇을 가져오고 Event.MESSAGE 리스너에 메시지 처리 함수를 등록하는 이벤트 방식입니다. API2 설명도 API1과 별도로 항상 표시됩니다."
+            "BotManager.getCurrentBot()으로 봇을 가져와 Event.MESSAGE 또는 Event.COMMAND 리스너를 등록합니다. msg.content, msg.sender, msg.room, msg.reply() 등 알림에서 확보할 수 있는 필드를 제공합니다."
         ))
         content.addView(bodyText(
             "API1/API2 호환 실행 브리지가 연결되어 있습니다. JavaScript(Rhino)에서 API1 response()/replier.reply()와 API2 BotManager 메시지·명령 리스너를 처리합니다. 다만 전체 MessengerBot API가 아니며 imageDB는 빈 객체이고 입퇴장·이미지·대화방 관리 이벤트는 아직 지원하지 않습니다. 카카오톡 알림에 답장 액션이 제공되어야 실제 전송됩니다."
