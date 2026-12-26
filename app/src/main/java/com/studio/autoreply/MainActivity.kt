@@ -25,6 +25,7 @@ import android.widget.ArrayAdapter
 import android.widget.TextView
 import android.widget.Toast
 import java.util.concurrent.Executors
+import java.util.concurrent.ConcurrentHashMap
 
 class MainActivity : Activity() {
     private lateinit var status: TextView
@@ -38,6 +39,9 @@ class MainActivity : Activity() {
     private lateinit var pageHost: FrameLayout
     private lateinit var bottomNavigation: StudioBottomNavigation
     private lateinit var scriptRepository: ScriptRepository
+    private lateinit var scriptExecutionManager: ScriptExecutionManager
+    private lateinit var consoleOutputView: TextView
+    private val scriptValues = ConcurrentHashMap<String, String>()
     private val pages = LinkedHashMap<Int, View>()
     private var selectedPage = 0
     private val benchmarkExecutor = Executors.newSingleThreadExecutor()
@@ -48,6 +52,32 @@ class MainActivity : Activity() {
             StudioPrefs.setAutoReply(this, false)
         }
         scriptRepository = ScriptRepository(this)
+        val runtimeRegistry = ScriptRuntimeRegistry().apply {
+            register(RhinoJavaScriptRuntime())
+        }
+        scriptExecutionManager = ScriptExecutionManager(
+            runtimeRegistry,
+            object : StudioBotApi {
+                override fun log(message: String) = Unit
+                override fun reply(conversationId: String, message: String) {
+                    throw UnsupportedOperationException(
+                        "카카오톡 전송 어댑터는 아직 연결되지 않았습니다."
+                    )
+                }
+                override fun getValue(key: String): String? = scriptValues[key]
+                override fun putValue(key: String, value: String) {
+                    require(key.length in 1..120) { "저장 키는 1~120자여야 합니다." }
+                    require(value.length <= 4_000) { "저장 값은 4,000자를 초과할 수 없습니다." }
+                    scriptValues[key] = value
+                }
+                override fun httpGet(url: String): String {
+                    throw UnsupportedOperationException("스크립트 네트워크 API는 아직 연결되지 않았습니다.")
+                }
+                override fun httpPost(url: String, jsonBody: String): String {
+                    throw UnsupportedOperationException("스크립트 네트워크 API는 아직 연결되지 않았습니다.")
+                }
+            }
+        )
         selectedPage = savedInstanceState?.getInt(STATE_SELECTED_PAGE, 0) ?: 0
         buildScreen()
         loadSettings()
@@ -287,6 +317,16 @@ class MainActivity : Activity() {
                 .setTitle("${document.name}.${language.fileExtension}")
                 .setView(scroll)
                 .setNegativeButton("닫기", null)
+                .setNeutralButton("실행") { _, _ ->
+                    try {
+                        val saved = scriptRepository.save(
+                            document.copy(content = editor.text.toString())
+                        )
+                        executeScript(saved)
+                    } catch (error: Exception) {
+                        showError("실행 준비 실패", error)
+                    }
+                }
                 .setPositiveButton("저장") { _, _ ->
                     try {
                         scriptRepository.save(document.copy(content = editor.text.toString()))
@@ -306,15 +346,59 @@ class MainActivity : Activity() {
         content.addView(section("콘솔"))
         content.addView(bodyText("스크립트 실행 상태와 진단 결과를 확인하는 영역입니다."))
         content.addView(infoCard(
-            "실행 엔진 상태",
-            "현재 저장소에는 ScriptRuntime 인터페이스와 실행 관리자 구조가 있지만, 등록된 언어별 실행 엔진은 아직 연결되지 않았습니다. 따라서 이 화면에서는 스크립트를 실행했다고 표시하지 않습니다."
+            "실행 엔진",
+            "현재 JavaScript는 Rhino 엔진으로 실행할 수 있습니다. 나머지 언어는 파일 생성·편집만 가능하며, 전용 실행 엔진이 추가되어야 합니다."
         ))
+        content.addView(section("출력"))
+        consoleOutputView = bodyText("실행 기록 없음").apply {
+            setPadding(dp(14), dp(14), dp(14), dp(14))
+            background = roundedBackground(COLOR_CARD, 14f)
+        }
+        content.addView(consoleOutputView)
+        content.addView(actionButton("콘솔 지우기") {
+            consoleOutputView.text = "실행 기록 없음"
+        })
         content.addView(infoCard(
             "메신저 이벤트",
             "알림 수신 및 자동 답장 처리 결과는 Android 알림 접근 권한과 자동 답장 설정에 따라 달라집니다."
         ))
         content.addView(actionButton("실행 상태 새로고침") { refreshStatus() })
         return wrapPage(content)
+    }
+
+    private fun executeScript(document: ScriptDocument) {
+        val future = try {
+            scriptExecutionManager.execute(document, 5_000L)
+        } catch (error: Exception) {
+            showError("실행할 수 없음", error)
+            return
+        }
+        Toast.makeText(this, "JavaScript 실행을 시작했습니다.", Toast.LENGTH_SHORT).show()
+        benchmarkExecutor.execute {
+            val result = try {
+                future.get()
+            } catch (error: Exception) {
+                ScriptExecutionResult(
+                    success = false,
+                    error = error.cause?.message ?: error.message ?: "실행 결과를 가져오지 못했습니다."
+                )
+            }
+            runOnUiThread {
+                if (!::consoleOutputView.isInitialized) return@runOnUiThread
+                val statusText = if (result.success) "성공" else "실패"
+                val outputText = result.output.ifBlank { "(출력 없음)" }
+                consoleOutputView.text = buildString {
+                    append("[$statusText] ${document.name} · ${result.durationMillis}ms")
+                    append("\\n")
+                    append(outputText)
+                    if (!result.error.isNullOrBlank()) {
+                        append("\\n\\n오류: ")
+                        append(result.error)
+                    }
+                }
+                showPage(3)
+            }
+        }
     }
 
     private fun buildSettingsPage(): View {
@@ -396,6 +480,12 @@ class MainActivity : Activity() {
             }
         })
         return wrapPage(content)
+    }
+
+    override fun onDestroy() {
+        if (::scriptExecutionManager.isInitialized) scriptExecutionManager.shutdown()
+        benchmarkExecutor.shutdownNow()
+        super.onDestroy()
     }
 
     private fun showPage(index: Int) {
