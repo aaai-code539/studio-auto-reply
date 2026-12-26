@@ -3,6 +3,8 @@ package com.studio.autoreply
 import android.app.Activity
 import android.app.AlertDialog
 import android.content.ComponentName
+import android.content.ClipboardManager
+import android.content.ClipData
 import android.content.Intent
 import android.net.Uri
 import android.graphics.Color
@@ -26,8 +28,13 @@ import android.widget.Spinner
 import android.widget.ArrayAdapter
 import android.widget.TextView
 import android.widget.Toast
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 import java.util.concurrent.Executors
 import java.util.concurrent.ConcurrentHashMap
+
+private data class ConsoleEntry(val level: String, val message: String, val timestamp: String, val source: String)
 
 class MainActivity : Activity() {
     private lateinit var status: TextView
@@ -42,6 +49,12 @@ class MainActivity : Activity() {
     private lateinit var scriptRepository: ScriptRepository
     private lateinit var scriptExecutionManager: ScriptExecutionManager
     private lateinit var consoleOutputView: TextView
+    private lateinit var consoleLogList: LinearLayout
+    private lateinit var consoleEmptyState: LinearLayout
+    private lateinit var consoleFilterSummary: TextView
+    private val consoleEntries = ArrayList<ConsoleEntry>()
+    private var consoleActiveLevel = "ALL"
+    private var consoleCleared = false
     private val COLOR_WARNING = 0xFFFBBF24.toInt()
     private lateinit var editorContent: EditText
     private lateinit var editorFileTitle: TextView
@@ -681,29 +694,79 @@ class MainActivity : Activity() {
 
     private fun buildConsolePage(): View {
         val content = pageContent()
-        content.addView(section("콘솔"))
-        content.addView(bodyText("스크립트 실행 상태와 진단 결과를 확인하는 영역입니다."))
-        content.addView(infoCard(
-            "실행 엔진",
-            "현재 JavaScript는 Rhino 엔진으로 실행할 수 있습니다. 나머지 언어는 파일 생성·편집만 가능하며, 전용 실행 엔진이 추가되어야 합니다."
-        ))
-        content.addView(section("출력"))
-        consoleOutputView = bodyText("실행 기록 없음").apply {
-            setPadding(dp(14), dp(14), dp(14), dp(14))
-            background = roundedBackground(COLOR_CARD, 14f)
+        val header = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+        val heading = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        heading.addView(section("콘솔 로그"))
+        heading.addView(bodyText("실행 기록과 오류를 확인합니다."))
+        header.addView(heading, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        header.addView(actionButton("복사") { copyConsoleLogs() }, LinearLayout.LayoutParams(dp(76), dp(42)))
+        header.addView(actionButton("지우기") { consoleCleared = true; renderConsoleLogs() }, LinearLayout.LayoutParams(dp(76), dp(42)).apply { marginStart = dp(6) })
+        content.addView(header)
+        val filters = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        listOf("ALL" to "전체", "INFO" to "로그", "WARN" to "경고", "ERROR" to "오류").forEach { (level, label) ->
+            filters.addView(actionButton(label) { consoleActiveLevel = level; renderConsoleLogs() }, LinearLayout.LayoutParams(0, dp(38), 1f).apply { marginEnd = dp(4) })
         }
-        content.addView(consoleOutputView)
-        content.addView(actionButton("콘솔 지우기") {
-            consoleOutputView.text = "실행 기록 없음"
-        })
-        content.addView(infoCard(
-            "메신저 이벤트",
-            "알림 수신 및 자동 답장 처리 결과는 Android 알림 접근 권한과 자동 답장 설정에 따라 달라집니다."
-        ))
+        content.addView(filters)
+        consoleFilterSummary = bodyText("")
+        content.addView(consoleFilterSummary)
+        consoleLogList = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        content.addView(consoleLogList)
+        consoleEmptyState = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER
+            setPadding(dp(24), dp(40), dp(24), dp(40)); background = roundedBackground(COLOR_CARD, 14f)
+            addView(TextView(this@MainActivity).apply { text = "표시할 로그가 없습니다"; textSize = 16f; setTextColor(COLOR_TEXT); gravity = Gravity.CENTER })
+            addView(bodyText("에디터에서 스크립트를 실행하면 로그가 여기에 기록됩니다.").apply { gravity = Gravity.CENTER })
+            addView(actionButton("로그 다시 불러오기") { consoleCleared = false; renderConsoleLogs() })
+        }
+        content.addView(consoleEmptyState)
+        content.addView(section("메신저 이벤트"))
+        content.addView(infoCard("이벤트 처리", "현재 연결된 카카오톡 알림 이벤트와 자동 답장 처리 결과를 표시합니다. 전체 이벤트 기록은 별도 이벤트 브리지 연결이 필요합니다."))
         content.addView(actionButton("실행 상태 새로고침") { refreshStatus() })
+        renderConsoleLogs()
         return wrapPage(content)
     }
 
+    private fun appendConsoleLog(level: String, message: String, source: String = "STUDIO") {
+        val timestamp = SimpleDateFormat("HH:mm:ss.SSS", Locale.KOREA).format(Date())
+        consoleEntries.add(ConsoleEntry(level, message, timestamp, source))
+        if (consoleEntries.size > MAX_CONSOLE_ENTRIES) consoleEntries.removeAt(0)
+        consoleCleared = false
+        if (::consoleLogList.isInitialized) renderConsoleLogs()
+    }
+
+    private fun renderConsoleLogs() {
+        if (!::consoleLogList.isInitialized || !::consoleEmptyState.isInitialized) return
+        consoleLogList.removeAllViews()
+        val filtered = consoleEntries.filter { consoleActiveLevel == "ALL" || it.level == consoleActiveLevel }
+        consoleFilterSummary.text = "전체 ${'$'}{consoleEntries.size}개 · 현재 표시 ${'$'}{if (consoleCleared) 0 else filtered.size}개"
+        if (consoleCleared || filtered.isEmpty()) { consoleLogList.visibility = View.GONE; consoleEmptyState.visibility = View.VISIBLE; return }
+        consoleLogList.visibility = View.VISIBLE; consoleEmptyState.visibility = View.GONE
+        filtered.asReversed().forEach { entry ->
+            val card = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL; setPadding(dp(12), dp(10), dp(12), dp(10))
+                background = roundedBackground(if (entry.level == "ERROR") 0xFF382126.toInt() else COLOR_CARD, 10f)
+            }
+            val meta = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+            meta.addView(TextView(this).apply {
+                text = entry.level; textSize = 10f; setTypeface(null, android.graphics.Typeface.BOLD)
+                setTextColor(when (entry.level) { "ERROR" -> 0xFFFF8A80.toInt(); "WARN" -> COLOR_WARNING; else -> 0xFF38BDF8.toInt() })
+            }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            meta.addView(TextView(this).apply { text = entry.timestamp; textSize = 10f; typeface = android.graphics.Typeface.MONOSPACE; setTextColor(COLOR_MUTED) })
+            card.addView(meta)
+            card.addView(TextView(this).apply { text = entry.message; textSize = 11f; typeface = android.graphics.Typeface.MONOSPACE; setTextColor(COLOR_TEXT); setPadding(0, dp(6), 0, 0) })
+            card.addView(TextView(this).apply { text = entry.source; textSize = 9f; setTextColor(COLOR_MUTED); setPadding(0, dp(4), 0, 0) })
+            consoleLogList.addView(card, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(7) })
+        }
+    }
+
+    private fun copyConsoleLogs() {
+        val selected = consoleEntries.filter { !consoleCleared && (consoleActiveLevel == "ALL" || it.level == consoleActiveLevel) }
+        if (selected.isEmpty()) { Toast.makeText(this, "복사할 로그가 없습니다.", Toast.LENGTH_SHORT).show(); return }
+        val text = selected.joinToString("\n") { "${'$'}{it.timestamp} [${'$'}{it.level}] [${'$'}{it.source}] ${'$'}{it.message}" }
+        val clipboard = getSystemService(CLIPBOARD_SERVICE) as ClipboardManager
+        clipboard.setPrimaryClip(ClipData.newPlainText("STUDIO console logs", text))
+        Toast.makeText(this, "${'$'}{selected.size}개 로그를 복사했습니다.", Toast.LENGTH_SHORT).show()
+    }
     private fun executeScript(document: ScriptDocument) {
         val future = try {
             scriptExecutionManager.execute(document, 5_000L)
@@ -734,6 +797,8 @@ class MainActivity : Activity() {
                         append(result.error)
                     }
                 }
+                val level = if (result.success) "INFO" else "ERROR"
+                appendConsoleLog(level, renderedOutput, "${'$'}{document.name}.${'$'}{document.language.fileExtension}")
                 consoleOutputView.text = renderedOutput
                 if (::editorMiniConsole.isInitialized) editorMiniConsole.text = renderedOutput
             }
@@ -1093,6 +1158,7 @@ class MainActivity : Activity() {
     companion object {
         private const val STATE_SELECTED_PAGE = "selected_bottom_page"
         private const val MAX_HIGHLIGHT_CHARACTERS = 20_000
+        private const val MAX_CONSOLE_ENTRIES = 500
         private const val PRIVACY_POLICY_URL = "https://aaai-code539.github.io/studio-auto-reply/privacy-policy.html"
         private const val COLOR_ACCENT = 0xFFBCCF5F.toInt()
         private const val COLOR_BACKGROUND = 0xFF0B1220.toInt()
