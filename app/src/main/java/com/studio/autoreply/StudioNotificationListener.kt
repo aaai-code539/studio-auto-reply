@@ -248,27 +248,26 @@ class StudioNotificationListener : NotificationListenerService() {
     }
 
     /**
-     * Reuses the active script source until a repository write changes its revision.
-     * The repository snapshot is read under the same lock as create/save/delete.
+     * Reuses the active script source when its revision is unchanged.
+     * Cache validation and repository writes share one lock, preventing stale cache hits.
      */
     private fun loadBotScript(scriptId: String): ScriptDocument =
         synchronized(scriptCacheLock) {
-            val currentRevision = ScriptRepository.currentRevision()
-            val cached = cachedBotScript
-            if (cached != null &&
-                cached.id == scriptId &&
-                cached.revision == currentRevision
-            ) {
-                return@synchronized cached.document
-            }
+            val cached = cachedBotScript?.takeIf { it.id == scriptId }
+            val knownRevision = cached?.revision ?: -1L
+            val snapshot = ScriptRepository(this)
+                .readJavaScriptSnapshotIfChanged(scriptId, knownRevision)
+            val document = snapshot.first ?: cached?.document
+                ?: throw IllegalStateException("스크립트 캐시 상태가 올바르지 않습니다.")
 
-            val snapshot = ScriptRepository(this).readJavaScriptSnapshot(scriptId)
-            cachedBotScript = CachedBotScript(
-                id = scriptId,
-                revision = snapshot.second,
-                document = snapshot.first
-            )
-            snapshot.first
+            if (snapshot.first != null) {
+                cachedBotScript = CachedBotScript(
+                    id = scriptId,
+                    revision = snapshot.second,
+                    document = document
+                )
+            }
+            document
         }
 
     private fun resolveConversationKey(
