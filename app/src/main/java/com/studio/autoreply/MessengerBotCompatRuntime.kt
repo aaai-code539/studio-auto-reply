@@ -10,7 +10,9 @@ import org.mozilla.javascript.ScriptableObject
 import org.mozilla.javascript.Undefined
 
 /** Event-driven compatibility layer for commonly used MessengerBot API1/API2 calls. */
-class MessengerBotCompatRuntime {
+class MessengerBotCompatRuntime(
+    private val clockNanos: () -> Long = { SystemClock.elapsedRealtimeNanos() }
+) {
     private class EventApi(
         val room: String,
         val message: String,
@@ -37,7 +39,7 @@ class MessengerBotCompatRuntime {
         isGroup: Boolean,
         reply: (String) -> Unit
     ): DispatchResult {
-        val started = SystemClock.elapsedRealtimeNanos()
+        val started = clockNanos()
         var cx: RhinoContext? = null
         return try {
             val deadline = System.nanoTime() + MAX_EXECUTION_MS * 1_000_000L
@@ -90,7 +92,7 @@ class MessengerBotCompatRuntime {
                 }
             }
 
-            DispatchResult(true, (SystemClock.elapsedRealtimeNanos() - started) / 1_000_000.0)
+            DispatchResult(true, (clockNanos() - started) / 1_000_000.0)
         } catch (error: Exception) {
             DispatchResult(
                 false,
