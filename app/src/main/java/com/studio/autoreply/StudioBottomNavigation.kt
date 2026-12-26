@@ -86,7 +86,7 @@ private class OutlinedNavigationIcon(
 ) : View(context) {
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
-        strokeWidth = 1.8f * resources.displayMetrics.density
+        strokeWidth = 1.35f * resources.displayMetrics.density
         strokeCap = Paint.Cap.ROUND
         strokeJoin = Paint.Join.ROUND
     }
