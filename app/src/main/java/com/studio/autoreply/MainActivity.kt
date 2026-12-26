@@ -678,7 +678,7 @@ class MainActivity : Activity() {
                 if (!::consoleOutputView.isInitialized) return@runOnUiThread
                 val statusText = if (result.success) "성공" else "실패"
                 val outputText = result.output.ifBlank { "(출력 없음)" }
-                consoleOutputView.text = buildString {
+                val renderedOutput = buildString {
                     append("[$statusText] ${document.name} · ${result.durationMillis}ms")
                     append("\n")
                     append(outputText)
@@ -687,7 +687,8 @@ class MainActivity : Activity() {
                         append(result.error)
                     }
                 }
-                showPage(3)
+                consoleOutputView.text = renderedOutput
+                if (::editorMiniConsole.isInitialized) editorMiniConsole.text = renderedOutput
             }
         }
     }
