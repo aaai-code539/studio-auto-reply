@@ -75,7 +75,7 @@ class MainActivity : Activity() {
             orientation = LinearLayout.VERTICAL
             val sideInset = dp(if (resources.configuration.screenWidthDp >= 600) 28 else 16)
             setPadding(sideInset, dp(12), sideInset, dp(10))
-            background = roundedBackground(COLOR_SURFACE, 0f, 0f, 18f, 18f)
+            background = roundedBackground(COLOR_SURFACE, 18f)
         }
         header.addView(TextView(this).apply {
             text = "STUDIO"
