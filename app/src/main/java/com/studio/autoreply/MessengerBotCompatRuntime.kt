@@ -25,6 +25,7 @@ class MessengerBotCompatRuntime {
     private var compiled: Script? = null
     private val listeners = LinkedHashMap<String, MutableList<org.mozilla.javascript.Function>>()
     private var currentApi: EventApi? = null
+    private var commandPrefix: String? = null
 
     @Synchronized
     fun dispatch(
@@ -47,6 +48,7 @@ class MessengerBotCompatRuntime {
             val changed = scope == null || scriptId != id || source != scriptSource
             if (changed) {
                 listeners.clear()
+                commandPrefix = null
                 val freshScope = cx.initSafeStandardObjects()
                 scope = freshScope
                 scriptId = id
@@ -68,11 +70,21 @@ class MessengerBotCompatRuntime {
                     arrayOf(room, message, sender, isGroup, makeReplier(cx, activeScope), cx.newObject(activeScope))
                 )
             } else {
-                val callbacks = listeners["message"]?.toList().orEmpty()
-                if (callbacks.isNotEmpty()) {
-                    val event = makeEvent(cx, activeScope, api)
-                    callbacks.forEach { callback ->
-                        callback.call(cx, activeScope, activeScope, arrayOf(event))
+                val event = makeEvent(cx, activeScope, api)
+                listeners["message"]?.toList().orEmpty().forEach { callback ->
+                    callback.call(cx, activeScope, activeScope, arrayOf(event))
+                }
+                val prefix = commandPrefix
+                if (!prefix.isNullOrEmpty() && message.startsWith(prefix)) {
+                    val parts = message.removePrefix(prefix).trim()
+                        .split(Regex("\\s+")).filter { it.isNotBlank() }
+                    if (parts.isNotEmpty()) {
+                        ScriptableObject.putProperty(event, "command", parts.first())
+                        val args = cx.newArray(activeScope, parts.drop(1).map { it as Any? }.toTypedArray())
+                        ScriptableObject.putProperty(event, "args", args)
+                        listeners["command"]?.toList().orEmpty().forEach { callback ->
+                            callback.call(cx, activeScope, activeScope, arrayOf(event))
+                        }
                     }
                 }
             }
@@ -109,13 +121,14 @@ class MessengerBotCompatRuntime {
 
         val eventConstants = cx.newObject(target)
         ScriptableObject.putProperty(eventConstants, "MESSAGE", "message")
+        ScriptableObject.putProperty(eventConstants, "COMMAND", "command")
         ScriptableObject.putProperty(target, "Event", eventConstants)
 
         val currentBot = cx.newObject(target)
         val addListener = fn(target) { args ->
             val type = args.firstOrNull()?.let { RhinoContext.toString(it) }?.lowercase().orEmpty()
             val callback = args.getOrNull(1)
-            if (type == "message" && callback is org.mozilla.javascript.Function) {
+            if ((type == "message" || type == "command") && callback is org.mozilla.javascript.Function) {
                 val registered = listeners.getOrPut(type) { mutableListOf() }
                 if (registered.size < MAX_LISTENERS && registered.none { it === callback }) registered.add(callback)
             }
@@ -123,6 +136,10 @@ class MessengerBotCompatRuntime {
         }
         ScriptableObject.putProperty(currentBot, "addListener", addListener)
         ScriptableObject.putProperty(currentBot, "on", addListener)
+        ScriptableObject.putProperty(currentBot, "setCommandPrefix", fn(target) { args ->
+            commandPrefix = args.firstOrNull()?.let { RhinoContext.toString(it) }.orEmpty().take(16)
+            Undefined.instance
+        })
         ScriptableObject.putProperty(currentBot, "send", fn(target) { args ->
             val api = currentApi ?: error("메시지 이벤트 외부에서는 send()를 사용할 수 없습니다.")
             val targetRoom = if (args.size >= 2) RhinoContext.toString(args[0]) else api.room
@@ -154,6 +171,8 @@ class MessengerBotCompatRuntime {
         ScriptableObject.putProperty(event, "message", api.message)
         ScriptableObject.putProperty(event, "sender", api.sender)
         ScriptableObject.putProperty(event, "isGroupChat", api.isGroup)
+        ScriptableObject.putProperty(event, "packageName", "com.kakao.talk")
+        ScriptableObject.putProperty(event, "isMention", false)
         ScriptableObject.putProperty(event, "getRoom", fn(target) { api.room })
         ScriptableObject.putProperty(event, "getContent", fn(target) { api.message })
         ScriptableObject.putProperty(event, "getSender", fn(target) { api.sender })
