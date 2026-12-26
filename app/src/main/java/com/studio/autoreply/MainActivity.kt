@@ -219,7 +219,7 @@ class MainActivity : Activity() {
         content.addView(section("코드 중심 자동화"))
         content.addView(infoCard(
             "사용자 스크립트가 동작을 결정합니다",
-            "STUDIO가 ping/pong 같은 고정 명령을 강제로 제공하지 않습니다. 메시지 이벤트와 명령어 규칙, 응답 내용은 에디터에서 직접 작성한 스크립트가 결정합니다. 기본 예제나 내장 응답이 사용자 코드를 가로채지 않습니다."
+            "STUDIO는 고정 테스트 명령이나 자동 응답 규칙을 기본 제공하지 않습니다. 메시지 이벤트 처리, 명령어 규칙, 응답 내용은 에디터에서 직접 작성한 스크립트가 결정합니다. 기본 예제나 내장 응답이 사용자 코드를 가로채지 않습니다."
         ))
         content.addView(actionButton("코드로 자동화 만들기") { showPage(1) })
         content.addView(actionButton("내 스크립트 편집하기") { showPage(2) })
@@ -435,9 +435,8 @@ class MainActivity : Activity() {
 var bot = BotManager.getCurrentBot();
 
 function onMessage(msg) {
-    if (msg.content === "/ping") {
-        msg.reply("pong");
-    }}
+    // 원하는 메시지 처리 로직을 직접 작성하세요.
+}
 bot.addListener(Event.MESSAGE, onMessage);
 """
                     else -> "// MessengerBot API2는 JavaScript(Rhino)에서 지원합니다.\\n"
