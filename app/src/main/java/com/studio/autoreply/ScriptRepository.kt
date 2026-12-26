@@ -3,6 +3,7 @@ package com.studio.autoreply
 import android.content.Context
 import java.io.File
 import java.util.UUID
+import java.util.concurrent.atomic.AtomicLong
 
 data class ScriptDocument(
     val id: String,
@@ -29,7 +30,10 @@ class ScriptRepository(context: Context) {
         val safeName = validateName(name)
         val id = UUID.randomUUID().toString()
         val file = scriptFile(id, language)
-        file.writeText(initialContent, Charsets.UTF_8)
+        synchronized(storageLock) {
+            file.writeText(initialContent, Charsets.UTF_8)
+            revisionCounter.incrementAndGet()
+        }
         return ScriptDocument(id, safeName, language, initialContent, file.lastModified())
     }
 
@@ -37,7 +41,10 @@ class ScriptRepository(context: Context) {
     fun save(document: ScriptDocument): ScriptDocument {
         val safeName = validateName(document.name)
         val file = scriptFile(document.id, document.language)
-        file.writeText(document.content, Charsets.UTF_8)
+        synchronized(storageLock) {
+            file.writeText(document.content, Charsets.UTF_8)
+            revisionCounter.incrementAndGet()
+        }
         return document.copy(name = safeName, updatedAt = file.lastModified())
     }
 
@@ -49,6 +56,24 @@ class ScriptRepository(context: Context) {
             id, validateName(name), language, file.readText(Charsets.UTF_8), file.lastModified()
         )
     }
+
+    /**
+     * Reads the active JavaScript source and its process-local revision atomically
+     * with repository writes, allowing event handlers to reuse an unchanged source.
+     */
+    fun readJavaScriptSnapshot(id: String): Pair<ScriptDocument, Long> =
+        synchronized(storageLock) {
+            val file = scriptFile(id, ScriptLanguage.JAVASCRIPT)
+            require(file.isFile) { "활성 봇 스크립트를 찾을 수 없습니다." }
+            val document = ScriptDocument(
+                id = id,
+                name = id,
+                language = ScriptLanguage.JAVASCRIPT,
+                content = file.readText(Charsets.UTF_8),
+                updatedAt = file.lastModified()
+            )
+            Pair(document, revisionCounter.get())
+        }
 
     @Synchronized
     fun list(): List<ScriptDocument> =
@@ -70,8 +95,11 @@ class ScriptRepository(context: Context) {
     @Synchronized
     fun delete(id: String, language: ScriptLanguage) {
         val file = scriptFile(id, language)
-        if (file.exists() && !file.delete()) {
-            throw IllegalStateException("스크립트를 삭제하지 못했습니다.")
+        synchronized(storageLock) {
+            if (file.exists() && !file.delete()) {
+                throw IllegalStateException("스크립트를 삭제하지 못했습니다.")
+            }
+            revisionCounter.incrementAndGet()
         }
     }
 
@@ -87,9 +115,16 @@ class ScriptRepository(context: Context) {
         require(value.isNotEmpty() && value.length <= 80) {
             "스크립트 이름은 1~80자로 입력하세요."
         }
-        require(value.none { it == '/' || it == '\\' || it.isISOControl() }) {
+        require(value.none { it == '/' || it == '\\\\' || it.isISOControl() }) {
             "스크립트 이름에 경로 문자나 제어 문자를 사용할 수 없습니다."
         }
         return value
+    }
+
+    companion object {
+        private val storageLock = Any()
+        private val revisionCounter = AtomicLong(0L)
+
+        fun currentRevision(): Long = revisionCounter.get()
     }
 }
