@@ -10,7 +10,6 @@ import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
 import android.util.Log
 import java.util.ArrayDeque
-import java.util.LinkedHashMap
 import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.ThreadPoolExecutor
 import java.util.concurrent.TimeUnit
@@ -30,7 +29,11 @@ class StudioNotificationListener : NotificationListenerService() {
     private val activeConversations = HashSet<String>()
     private var pendingCount = 0
 
-    private val recent = LinkedHashMap<String, Long>()
+    private val admissionGate = NotificationAdmissionGate(
+        DEDUPE_WINDOW_MS,
+        RECENT_TTL_MS,
+        MAX_RECENT_ITEMS
+    )
 
     override fun onNotificationPosted(sbn: StatusBarNotification) {
         val receivedAt = SystemClock.elapsedRealtime()
@@ -56,8 +59,6 @@ class StudioNotificationListener : NotificationListenerService() {
             .digest(identity.toByteArray(Charsets.UTF_8))
         val dedupeKey = digest.joinToString("") { byte -> "%02x".format(byte) }
         val eventId = dedupeKey.take(12)
-        val now = System.currentTimeMillis()
-
         val conversationKey = resolveConversationKey(sbn, extras, title)
         val incoming = "상대 이름: $title\n메시지: $message"
         val queuedAt = SystemClock.elapsedRealtime()
@@ -70,36 +71,19 @@ class StudioNotificationListener : NotificationListenerService() {
             queuedAt = queuedAt
         )
 
-        val accepted = synchronized(recent) {
-            val previous = recent[dedupeKey]
-            if (previous != null && now - previous < DEDUPE_WINDOW_MS) {
+        when (admissionGate.admit(dedupeKey, queuedAt) {
+            enqueue(conversationKey, task)
+        }) {
+            AdmissionResult.DUPLICATE -> {
                 Log.d(TAG, "event=$eventId dropped=duplicate")
                 return
             }
-
-            if (!enqueue(conversationKey, task)) {
+            AdmissionResult.QUEUE_FULL -> {
                 Log.w(TAG, "event=$eventId dropped=queue_full pending=$pendingCount")
                 return
             }
-
-            recent[dedupeKey] = now
-            val iterator = recent.entries.iterator()
-            while (iterator.hasNext()) {
-                if (now - iterator.next().value > RECENT_TTL_MS) iterator.remove()
-            }
-            while (recent.size > MAX_RECENT_ITEMS) {
-                val oldest = recent.entries.iterator()
-                if (oldest.hasNext()) {
-                    oldest.next()
-                    oldest.remove()
-                } else {
-                    break
-                }
-            }
-            true
+            AdmissionResult.ACCEPTED -> Unit
         }
-        if (!accepted) return
-
         Log.d(
             TAG,
             "event=$eventId queued receive_to_queue_ms=${queuedAt - receivedAt} " +
@@ -269,7 +253,6 @@ class StudioNotificationListener : NotificationListenerService() {
             activeConversations.clear()
             pendingCount = 0
         }
-        synchronized(recent) { recent.clear() }
         super.onDestroy()
     }
 
