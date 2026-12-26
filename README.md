@@ -30,10 +30,18 @@ Android Studio에서 저장소를 열고 Gradle 동기화 후 빌드합니다.
 
 - Stable 디버그: `:app:assembleStableDebug`
 - Experimental 디버그: `:app:assembleExperimentalDebug`
-- Stable 릴리스: `:app:assembleStableRelease`
+- Stable 릴리스 APK: `:app:assembleStableRelease`
+- Stable 릴리스 AAB: `:app:bundleStableRelease`
 - Experimental 릴리스: `:app:assembleExperimentalRelease`
 
-GitHub Actions의 기본 빌드는 디버그 APK를 생성합니다. 정식 릴리스 APK는 별도의 Android 서명 키와 GitHub Actions Secrets가 설정된 경우에만 릴리스 워크플로로 생성됩니다. 자세한 절차는 [RELEASE.md](RELEASE.md)를 참고하세요.
+GitHub Actions의 기본 빌드는 디버그 APK를 생성합니다. Play Console 업로드용 AAB는 별도 Android 업로드 키와 GitHub Actions Secrets가 설정된 뒤 `v*` 태그로 릴리스 워크플로를 실행하면 생성됩니다. 자세한 절차는 [RELEASE.md](RELEASE.md)를 참고하세요.
+
+## 개인정보 처리방침
+
+- 정책 원본: [docs/privacy-policy.html](docs/privacy-policy.html)
+- GitHub Pages 활성화 후 공개 URL: `https://aaai-code539.github.io/studio-auto-reply/privacy-policy.html`
+
+GitHub 저장소 Settings → Pages에서 배포 소스를 `Deploy from a branch`, 브랜치를 `main`, 폴더를 `/docs`로 설정해야 위 URL이 공개됩니다. 공개된 뒤 실제 페이지가 열리는지 확인하고 Play Console에 등록하세요. 운영자의 법적 표시명과 문의 이메일은 Play Console 제출 전에 정책에 추가해야 할 수 있습니다.
 
 ## API 설정
 
