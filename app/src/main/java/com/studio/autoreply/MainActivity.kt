@@ -183,7 +183,7 @@ class MainActivity : Activity() {
         if (view is TextView) {
             // 코드 입력창과 콘솔은 고정폭 글꼴을 유지하고, 나머지 UI는 굵은 Pretendard로 통일합니다.
             val currentTypeface = view.typeface
-            if (currentTypeface?.isFixedPitch != true) {
+            if (currentTypeface != android.graphics.Typeface.MONOSPACE) {
                 view.typeface = resources.getFont(R.font.pretendard_bold)
                 view.paint.isFakeBoldText = false
             }
