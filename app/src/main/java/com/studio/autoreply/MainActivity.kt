@@ -20,6 +20,8 @@ import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.ScrollView
+import android.widget.Spinner
+import android.widget.ArrayAdapter
 import android.widget.TextView
 import android.widget.Toast
 import java.util.concurrent.Executors
@@ -115,9 +117,10 @@ class MainActivity : Activity() {
         setContentView(root)
 
         pages[0] = buildWorkspacePage()
-        pages[1] = buildEditorPage()
-        pages[2] = buildConsolePage()
-        pages[3] = buildSettingsPage()
+        pages[1] = buildCreatePage()
+        pages[2] = buildEditorPage()
+        pages[3] = buildConsolePage()
+        pages[4] = buildSettingsPage()
         applyPretendard(root)
     }
 
@@ -165,6 +168,66 @@ class MainActivity : Activity() {
         content.addView(infoCard(
             "스크립트 작업공간",
             "앱 전용 저장공간에 스크립트 파일을 보관합니다. 에디터 탭에서 저장된 파일을 확인할 수 있습니다."
+        ))
+        return wrapPage(content)
+    }
+
+    private fun buildCreatePage(): View {
+        val content = pageContent()
+        content.addView(section("새 스크립트 만들기"))
+        content.addView(bodyText("프로젝트에 사용할 스크립트 파일을 만들고 바로 편집할 수 있습니다."))
+
+        content.addView(section("스크립트 이름"))
+        val nameInput = field("예: RPG_Bot")
+        content.addView(nameInput)
+
+        content.addView(section("프로그래밍 언어"))
+        val languagePicker = Spinner(this).apply {
+            adapter = ArrayAdapter(
+                this@MainActivity,
+                android.R.layout.simple_spinner_dropdown_item,
+                ScriptLanguage.values().map { it.displayName }
+            )
+            setPadding(dp(12), dp(8), dp(12), dp(8))
+        }
+        content.addView(languagePicker, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, dp(52)
+        ).apply { bottomMargin = dp(12) })
+
+        content.addView(actionButton("스크립트 생성하기") {
+            val name = nameInput.text.toString().trim()
+            val language = ScriptLanguage.values().getOrNull(languagePicker.selectedItemPosition)
+            if (name.isBlank()) {
+                nameInput.error = "스크립트 이름을 입력하세요."
+                return@actionButton
+            }
+            if (language == null) {
+                Toast.makeText(this, "언어를 선택하세요.", Toast.LENGTH_SHORT).show()
+                return@actionButton
+            }
+            try {
+                val template = when (language) {
+                    ScriptLanguage.JAVASCRIPT -> "// STUDIO JavaScript\\nfunction onMessage(message) {\\n    // 메시지 처리 로직\\n}\\n"
+                    ScriptLanguage.TYPESCRIPT -> "// STUDIO TypeScript\\nfunction onMessage(message: string): void {\\n    // 메시지 처리 로직\\n}\\n"
+                    ScriptLanguage.PYTHON -> "# STUDIO Python\\ndef on_message(message):\\n    pass\\n"
+                    ScriptLanguage.HTML -> "<!doctype html>\\n<html lang=\\"ko\\">\\n<head><meta charset=\\"utf-8\\"></head>\\n<body>\\n</body>\\n</html>\\n"
+                    ScriptLanguage.CSS -> "/* STUDIO CSS */\\n"
+                    ScriptLanguage.SQL -> "-- STUDIO SQL\\n"
+                    else -> ""
+                }
+                val document = scriptRepository.create(name, language, template)
+                Toast.makeText(this, "${language.displayName} 스크립트를 만들었습니다.", Toast.LENGTH_SHORT).show()
+                showPage(2)
+                openScript(document.id, document.language, document.name)
+            } catch (error: Exception) {
+                showError("스크립트 생성 실패", error)
+            }
+        })
+
+        content.addView(infoCard(
+            "지원 언어",
+            ScriptLanguage.values().joinToString(" · ") { it.displayName } +
+                "\\n파일 생성과 편집은 가능하지만, 언어별 실행 엔진은 별도로 연결해야 합니다."
         ))
         return wrapPage(content)
     }
@@ -336,7 +399,7 @@ class MainActivity : Activity() {
     }
 
     private fun showPage(index: Int) {
-        if (index !in 0..3 || !::pageHost.isInitialized) return
+        if (index !in 0..4 || !::pageHost.isInitialized) return
         val page = pages[index] ?: return
         selectedPage = index
         pageHost.removeAllViews()
@@ -345,7 +408,7 @@ class MainActivity : Activity() {
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT
         ))
         if (::bottomNavigation.isInitialized) bottomNavigation.select(index)
-        if (index == 1) refreshScriptList((page as ScrollView).getChildAt(0) as LinearLayout)
+        if (index == 2) refreshScriptList((page as ScrollView).getChildAt(0) as LinearLayout)
         if (index == 0) refreshStatus()
     }
 
