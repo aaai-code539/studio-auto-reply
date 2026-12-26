@@ -55,7 +55,6 @@ class StudioNotificationListener : NotificationListenerService() {
         val action = findReplyAction(notification)
         val remoteInput = action?.remoteInputs?.firstOrNull { it.allowFreeFormInput }
         if (!botMode && (action == null || remoteInput == null)) return
-        if (botMode && action != null && remoteInput == null) return
 
         val identity = sbn.key + "|" + message
         val digest = java.security.MessageDigest.getInstance("SHA-256")
@@ -68,6 +67,7 @@ class StudioNotificationListener : NotificationListenerService() {
         val task = PendingReply(
             eventId = eventId,
             incoming = incoming,
+            message = message,
             action = action,
             remoteInput = remoteInput,
             receivedAt = receivedAt,
@@ -328,6 +328,7 @@ class StudioNotificationListener : NotificationListenerService() {
     private data class PendingReply(
         val eventId: String,
         val incoming: String,
+        val message: String,
         val action: Notification.Action?,
         val remoteInput: RemoteInput?,
         val receivedAt: Long,
