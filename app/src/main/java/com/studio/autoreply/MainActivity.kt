@@ -707,6 +707,11 @@ function response(room, msg, sender, isGroupChat, replier, imageDB) {
             Toast.makeText(this, "MessengerBot API1/API2는 JavaScript만 지원합니다.", Toast.LENGTH_LONG).show()
             return
         }
+        if (!hasNotificationAccess()) {
+            Toast.makeText(this, "MessengerBot을 실행하려면 카카오톡 알림 접근 권한이 필요합니다.", Toast.LENGTH_LONG).show()
+            startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
+            return
+        }
         try {
             val saved = scriptRepository.save(document.copy(content = editorContent.text.toString()))
             activeDocument = saved
