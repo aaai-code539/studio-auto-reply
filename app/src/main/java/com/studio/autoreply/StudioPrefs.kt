@@ -14,6 +14,13 @@ object StudioPrefs {
         prefs(context).edit().putString(key, value).apply()
     }
 
+    fun quickRepliesEnabled(context: Context): Boolean =
+        prefs(context).getBoolean("quick_replies_enabled", true)
+
+    fun setQuickRepliesEnabled(context: Context, enabled: Boolean) {
+        prefs(context).edit().putBoolean("quick_replies_enabled", enabled).apply()
+    }
+
     fun autoReply(context: Context): Boolean =
         prefs(context).getBoolean("auto_reply", false)
 
