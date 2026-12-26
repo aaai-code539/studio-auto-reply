@@ -7,6 +7,7 @@ import org.mozilla.javascript.ContextAction
 import org.mozilla.javascript.ContextFactory
 import org.mozilla.javascript.Scriptable
 import org.mozilla.javascript.ScriptableObject
+import org.mozilla.javascript.NativeObject
 import java.util.concurrent.CancellationException
 import java.util.concurrent.atomic.AtomicBoolean
 
@@ -79,7 +80,7 @@ class RhinoJavaScriptRuntime : ScriptRuntime {
         api: StudioBotApi,
         output: StringBuilder
     ) {
-        val console = ScriptableObject()
+        val console = NativeObject()
         console.parentScope = scope
         console.prototype = ScriptableObject.getObjectPrototype(scope)
         ScriptableObject.putProperty(console, "log", function(scope) { args ->
@@ -95,7 +96,7 @@ class RhinoJavaScriptRuntime : ScriptRuntime {
         })
         ScriptableObject.putProperty(scope, "console", console)
 
-        val studio = ScriptableObject()
+        val studio = NativeObject()
         studio.parentScope = scope
         studio.prototype = ScriptableObject.getObjectPrototype(scope)
         ScriptableObject.putProperty(studio, "log", function(scope) { args ->
@@ -110,7 +111,7 @@ class RhinoJavaScriptRuntime : ScriptRuntime {
             org.mozilla.javascript.Undefined.instance
         })
         ScriptableObject.putProperty(studio, "getValue", function(scope) { args ->
-            val key = args.firstOrNull()?.let(Context::toString) ?: ""
+            val key = args.firstOrNull()?.let { Context.toString(it) } ?: ""
             api.getValue(key)?.let { Context.javaToJS(it, scope) }
                 ?: org.mozilla.javascript.Undefined.instance
         })
