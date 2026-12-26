@@ -28,6 +28,8 @@ class StudioNotificationListener : NotificationListenerService() {
     private val schedulerLock = Any()
     private val conversationQueues = HashMap<String, ArrayDeque<PendingReply>>()
     private val activeConversations = HashSet<String>()
+    private val scriptCacheLock = Any()
+    @Volatile private var cachedBotScript: CachedBotScript? = null
     private var pendingCount = 0
 
     private val admissionGate = NotificationAdmissionGate(
@@ -185,11 +187,7 @@ class StudioNotificationListener : NotificationListenerService() {
                 stage = "bot_script"
                 val scriptId = StudioPrefs.activeBotScriptId(this)
                     ?: throw IllegalStateException("활성 MessengerBot 스크립트가 지정되지 않았습니다.")
-                val repository = ScriptRepository(this)
-                val script = repository.list().firstOrNull { it.id == scriptId }
-                    ?: throw IllegalStateException("활성 봇 스크립트를 찾을 수 없습니다.")
-                require(script.language == ScriptLanguage.JAVASCRIPT) { "MessengerBot API1/API2는 JavaScript만 지원합니다." }
-                val document = repository.read(script.id, script.language, script.name)
+                val document = loadBotScript(scriptId)
                 val replySubmitted = java.util.concurrent.atomic.AtomicBoolean(false)
                 val result = botRuntime.dispatch(
                     id = document.id,
@@ -248,6 +246,30 @@ class StudioNotificationListener : NotificationListenerService() {
             )
         }
     }
+
+    /**
+     * Reuses the active script source until a repository write changes its revision.
+     * The repository snapshot is read under the same lock as create/save/delete.
+     */
+    private fun loadBotScript(scriptId: String): ScriptDocument =
+        synchronized(scriptCacheLock) {
+            val currentRevision = ScriptRepository.currentRevision()
+            val cached = cachedBotScript
+            if (cached != null &&
+                cached.id == scriptId &&
+                cached.revision == currentRevision
+            ) {
+                return@synchronized cached.document
+            }
+
+            val snapshot = ScriptRepository(this).readJavaScriptSnapshot(scriptId)
+            cachedBotScript = CachedBotScript(
+                id = scriptId,
+                revision = snapshot.second,
+                document = snapshot.first
+            )
+            snapshot.first
+        }
 
     private fun resolveConversationKey(
         sbn: StatusBarNotification,
@@ -324,6 +346,12 @@ class StudioNotificationListener : NotificationListenerService() {
         }
         super.onDestroy()
     }
+
+    private data class CachedBotScript(
+        val id: String,
+        val revision: Long,
+        val document: ScriptDocument
+    )
 
     private data class PendingReply(
         val eventId: String,
