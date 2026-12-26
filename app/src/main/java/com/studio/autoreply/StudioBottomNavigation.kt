@@ -132,7 +132,11 @@ private class OutlinedNavigationIcon(
         canvas.drawLine(2.5f, 10f, 21.5f, 10f, paint)
     }
 
-    private fun drawCreate(canvas: Canvas) {\n        canvas.drawLine(12f, 5f, 12f, 19f, paint)\n        canvas.drawLine(5f, 12f, 19f, 12f, paint)\n    }\n\n    private fun drawEditor(canvas: Canvas) {
+    private fun drawCreate(canvas: Canvas) {
+        canvas.drawLine(12f, 5f, 12f, 19f, paint)
+        canvas.drawLine(5f, 12f, 19f, 12f, paint)
+    }
+    private fun drawEditor(canvas: Canvas) {
         canvas.drawLine(8f, 5f, 3f, 12f, paint)
         canvas.drawLine(3f, 12f, 8f, 19f, paint)
         canvas.drawLine(16f, 5f, 21f, 12f, paint)
