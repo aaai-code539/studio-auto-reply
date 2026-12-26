@@ -367,28 +367,41 @@ class MainActivity : Activity() {
     private fun buildEditorPage(): View {
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setBackgroundColor(COLOR_BACKGROUND)
-            setPadding(dp(10), dp(8), dp(10), dp(8))
+            setBackgroundColor(0xFF0B1020.toInt())
+            setPadding(dp(12), dp(10), dp(12), dp(10))
+        }
+        fun editorTool(label: String, primary: Boolean = false, onClick: () -> Unit): TextView {
+            return TextView(this).apply {
+                text = label
+                gravity = Gravity.CENTER
+                textSize = 12f
+                setTextColor(if (primary) 0xFFFFFFFF.toInt() else 0xFFD7DEEA.toInt())
+                setPadding(dp(12), dp(8), dp(12), dp(8))
+                background = roundedBackground(if (primary) 0xFF5865F2.toInt() else 0xFF1B2638.toInt(), 10f)
+                isClickable = true
+                isFocusable = true
+                setOnClickListener { onClick() }
+            }
         }
 
         val toolbar = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
         }
-        toolbar.addView(actionButton("‹") { showPage(0) }, LinearLayout.LayoutParams(dp(42), dp(44)))
-        toolbar.addView(actionButton("☷") {
+        toolbar.addView(editorTool("‹") { showPage(0) }, LinearLayout.LayoutParams(dp(42), dp(42)))
+        toolbar.addView(editorTool("파일") {
             editorExplorer.visibility =
                 if (editorExplorer.visibility == View.VISIBLE) View.GONE else View.VISIBLE
-        }, LinearLayout.LayoutParams(dp(42), dp(44)).apply { marginStart = dp(5) })
+        }, LinearLayout.LayoutParams(dp(54), dp(42)).apply { marginStart = dp(6) })
 
         val titleColumn = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(8), 0, dp(4), 0)
+            setPadding(dp(10), 0, dp(4), 0)
         }
         editorFileTitle = TextView(this).apply {
             text = "파일을 선택하세요"
-            textSize = 12f
-            setTextColor(COLOR_TEXT)
+            textSize = 13f
+            setTextColor(0xFFF1F5F9.toInt())
             typeface = android.graphics.Typeface.MONOSPACE
             maxLines = 1
             ellipsize = android.text.TextUtils.TruncateAt.MIDDLE
@@ -415,42 +428,42 @@ class MainActivity : Activity() {
         titleColumn.addView(editorLanguagePicker)
         toolbar.addView(titleColumn, LinearLayout.LayoutParams(0, dp(48), 1f))
 
-        toolbar.addView(actionButton("저장") { saveActiveScript() }, LinearLayout.LayoutParams(dp(62), dp(44)))
-        toolbar.addView(actionButton("▶") { runActiveScript() }, LinearLayout.LayoutParams(dp(48), dp(44)).apply {
-            marginStart = dp(5)
+        toolbar.addView(editorTool("저장") { saveActiveScript() }, LinearLayout.LayoutParams(dp(58), dp(42)))
+        toolbar.addView(editorTool("실행", true) { runActiveScript() }, LinearLayout.LayoutParams(dp(62), dp(42)).apply {
+            marginStart = dp(6)
         })
         root.addView(toolbar)
 
         editorExplorer = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             visibility = View.GONE
-            setPadding(dp(8), dp(8), dp(8), dp(8))
-            background = roundedBackground(COLOR_CARD, 12f)
+            setPadding(dp(10), dp(10), dp(10), dp(10))
+            background = roundedBackground(0xFF151F30.toInt(), 14f)
         }
         editorExplorer.addView(TextView(this).apply {
             text = "프로젝트 파일"
-            textSize = 12f
-            setTextColor(COLOR_MUTED)
+            textSize = 11f
+            setTextColor(0xFF9AAAC0.toInt())
         })
         editorFileList = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         editorExplorer.addView(editorFileList)
-        editorExplorer.addView(actionButton("파일 목록 새로고침") { refreshScriptList(root) })
+        editorExplorer.addView(editorTool("파일 목록 새로고침") { refreshScriptList(root) })
         root.addView(editorExplorer, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
         ).apply { bottomMargin = dp(6) })
 
         val editorArea = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
-            background = roundedBackground(COLOR_CARD, 10f)
+            background = roundedBackground(0xFF111B2B.toInt(), 14f)
         }
         editorLineNumbers = TextView(this).apply {
             text = "1"
             textSize = 12f
             typeface = android.graphics.Typeface.MONOSPACE
-            setTextColor(COLOR_MUTED)
+            setTextColor(0xFF71839D.toInt())
             gravity = Gravity.TOP or Gravity.END
-            setPadding(dp(8), dp(12), dp(8), dp(12))
-            setBackgroundColor(0xFF151F2E.toInt())
+            setPadding(dp(10), dp(14), dp(10), dp(12))
+            setBackgroundColor(0xFF0D1727.toInt())
         }
         editorArea.addView(editorLineNumbers, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.MATCH_PARENT
@@ -460,13 +473,13 @@ class MainActivity : Activity() {
             gravity = Gravity.TOP or Gravity.START
             textSize = 12f
             typeface = android.graphics.Typeface.MONOSPACE
-            setTextColor(COLOR_TEXT)
-            setHintTextColor(COLOR_MUTED)
+            setTextColor(0xFFE2E8F0.toInt())
+            setHintTextColor(0xFF71839D.toInt())
             hint = "파일 탐색기에서 파일을 선택하세요"
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE or
                 InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
             setHorizontallyScrolling(true)
-            setPadding(dp(10), dp(12), dp(10), dp(12))
+            setPadding(dp(12), dp(14), dp(12), dp(12))
             background = android.graphics.drawable.ColorDrawable(Color.TRANSPARENT)
             isEnabled = false
             addTextChangedListener(object : android.text.TextWatcher {
@@ -508,8 +521,8 @@ class MainActivity : Activity() {
         val statusStrip = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(8), dp(6), dp(8), dp(6))
-            setBackgroundColor(0xFF151F2E.toInt())
+            setPadding(dp(10), dp(8), dp(10), dp(8))
+            setBackgroundColor(0xFF151F30.toInt())
         }
         editorCursorStatus = TextView(this).apply {
             text = "Ln 1 · 2 Spaces"
@@ -528,25 +541,25 @@ class MainActivity : Activity() {
         val consoleHeader = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(4), dp(8), dp(4), dp(5))
+            setPadding(dp(2), dp(12), dp(2), dp(8))
         }
         consoleHeader.addView(TextView(this).apply {
-            text = "⌘  콘솔 출력"
-            textSize = 12f
-            setTextColor(COLOR_ACCENT)
+            text = "TERMINAL  /  콘솔 출력"
+            textSize = 10f
+            setTextColor(0xFF9EAECA.toInt())
         }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-        consoleHeader.addView(actionButton("지우기") {
+        consoleHeader.addView(editorTool("지우기") {
             editorMiniConsole.text = "실행 기록 없음"
-        }, LinearLayout.LayoutParams(dp(70), dp(36)))
+        }, LinearLayout.LayoutParams(dp(58), dp(34)))
         root.addView(consoleHeader)
         editorMiniConsole = TextView(this).apply {
             text = "에디터 준비 완료 · JavaScript 파일을 열어 실행하세요."
-            textSize = 10f
+            textSize = 11f
             typeface = android.graphics.Typeface.MONOSPACE
-            setTextColor(COLOR_TEXT)
-            setPadding(dp(10), dp(8), dp(10), dp(8))
+            setTextColor(0xFFCBD5E1.toInt())
+            setPadding(dp(12), dp(10), dp(12), dp(10))
             maxLines = 4
-            background = roundedBackground(COLOR_CARD, 8f)
+            background = roundedBackground(0xFF111B2B.toInt(), 12f)
         }
         root.addView(editorMiniConsole, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, dp(76)
