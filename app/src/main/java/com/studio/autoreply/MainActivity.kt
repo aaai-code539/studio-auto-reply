@@ -293,14 +293,15 @@ class MainActivity : Activity() {
 
     private fun showPage(index: Int) {
         if (index !in 0..3 || !::pageHost.isInitialized) return
+        val page = pages[index] ?: return
         selectedPage = index
         pageHost.removeAllViews()
-        applyPretendard(pages[index])
-        pageHost.addView(pages[index], FrameLayout.LayoutParams(
+        applyPretendard(page)
+        pageHost.addView(page, FrameLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT
         ))
         if (::bottomNavigation.isInitialized) bottomNavigation.select(index)
-        if (index == 1) refreshScriptList(pages[index].let { (it as ScrollView).getChildAt(0) as LinearLayout })
+        if (index == 1) refreshScriptList((page as ScrollView).getChildAt(0) as LinearLayout)
         if (index == 0) refreshStatus()
     }
 
