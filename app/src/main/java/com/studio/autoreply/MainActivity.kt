@@ -556,7 +556,7 @@ class MainActivity : Activity() {
 
     private fun updateEditorLineNumbers() {
         if (!::editorContent.isInitialized || !::editorLineNumbers.isInitialized) return
-        val lineCount = editorContent.text.toString().count { it == '\\n' } + 1
+        val lineCount = editorContent.text.toString().count { it == '\n' } + 1
         editorLineNumbers.text = (1..lineCount).joinToString("\n")
     }
 
@@ -603,8 +603,8 @@ class MainActivity : Activity() {
         if (::editorCursorStatus.isInitialized && ::editorContent.isInitialized) {
             val cursor = editorContent.selectionStart.coerceAtLeast(0)
             val beforeCursor = editorContent.text.toString().take(cursor)
-            val line = beforeCursor.count { it == '\\n' } + 1
-            val column = beforeCursor.length - (beforeCursor.lastIndexOf('\\n') + 1) + 1
+            val line = beforeCursor.count { it == '\n' } + 1
+            val column = beforeCursor.length - (beforeCursor.lastIndexOf('\n') + 1) + 1
             editorCursorStatus.text = "Ln $line, Col $column · 2 Spaces"
         }
     }
