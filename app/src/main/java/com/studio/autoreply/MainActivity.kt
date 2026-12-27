@@ -104,7 +104,7 @@ class MainActivity : Activity() {
                 }
             }
         )
-        selectedPage = savedInstanceState?.getInt(STATE_SELECTED_PAGE, 0) ?: 0
+        selectedPage = savedInstanceState?.getInt(STATE_SELECTED_PAGE, PAGE_INTRODUCTION) ?: PAGE_INTRODUCTION
         buildScreen()
         loadSettings()
         showPage(selectedPage)
@@ -177,6 +177,7 @@ class MainActivity : Activity() {
         pages[2] = buildEditorPage()
         pages[3] = buildConsolePage()
         pages[4] = buildSettingsPage()
+        pages[5] = buildIntroductionPage()
         applyPretendard(root)
     }
 
@@ -194,6 +195,42 @@ class MainActivity : Activity() {
                 applyPretendard(view.getChildAt(index))
             }
         }
+    }
+
+
+    private fun buildIntroductionPage(): View {
+        val content = pageContent()
+        content.addView(section("STUDIO 소개"))
+        content.addView(bodyText(
+            "STUDIO는 Android에서 메신저 알림을 이벤트로 받아, 사용자가 직접 작성한 코드로 자동화 동작을 만드는 개발자 중심 스크립트 플랫폼입니다."
+        ))
+        content.addView(infoCard(
+            "핵심 목적",
+            "정해진 챗봇 기능을 사용하는 앱이 아닙니다. 사용자가 스크립트와 로직을 직접 설계하고, 필요한 자동화 동작을 자유롭게 구현하는 작업공간입니다."
+        ))
+        content.addView(section("주요 기능"))
+        content.addView(infoCard(
+            "워크스페이스",
+            "프로젝트 생성과 코드 편집을 한곳에서 시작합니다. 별도의 만들기·에디터 하단 탭 없이 워크스페이스의 작업 흐름을 사용합니다."
+        ))
+        content.addView(infoCard(
+            "스크립트 자동화",
+            "STUDIO 이벤트 API로 메시지 이벤트를 구독하고 직접 작성한 스크립트를 실행할 수 있습니다."
+        ))
+        content.addView(infoCard(
+            "다중 언어 편집",
+            "여러 프로그래밍 언어의 파일을 만들고 편집할 수 있습니다. 현재 실제 로컬 실행 엔진은 JavaScript(Rhino)이며, 나머지 언어는 전용 실행 엔진이 연결되기 전까지 편집만 지원합니다."
+        ))
+        content.addView(infoCard(
+            "메신저 알림 연동",
+            "Android 알림 접근 권한을 사용합니다. 실제 답장은 메신저 알림에 인라인 텍스트 답장(RemoteInput) 액션이 제공되는 경우에만 가능합니다."
+        ))
+        content.addView(section("시작하기"))
+        content.addView(actionButton("워크스페이스 열기") { showPage(0) })
+        content.addView(bodyText(
+            "AI 자동 답장은 선택 기능입니다. 일반 스크립트 작성과 자동화에는 AI 공급자나 API 키가 필요하지 않습니다."
+        ))
+        return wrapPage(content)
     }
 
     private fun buildWorkspacePage(): View {
@@ -1114,7 +1151,7 @@ Studio.log("스크립트가 시작되었습니다.");
     }
 
     private fun showPage(index: Int) {
-        if (index !in 0..4 || !::pageHost.isInitialized) return
+        if (index !in 0..5 || !::pageHost.isInitialized) return
         val page = pages[index] ?: return
         selectedPage = index
         pageHost.removeAllViews()
@@ -1392,6 +1429,7 @@ Studio.log("스크립트가 시작되었습니다.");
 
     companion object {
         private const val STATE_SELECTED_PAGE = "selected_bottom_page"
+        private const val PAGE_INTRODUCTION = 5
         private const val MAX_HIGHLIGHT_CHARACTERS = 20_000
         private const val MAX_CONSOLE_ENTRIES = 500
         private const val PRIVACY_POLICY_URL = "https://aaai-code539.github.io/studio-auto-reply/privacy-policy.html"
