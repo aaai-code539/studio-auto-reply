@@ -31,7 +31,7 @@ object StudioPrefs {
     fun activeScriptId(context: Context): String? =
         prefs(context).getString("active_script_id", prefs(context).getString("active_bot_script_id", null))
 
-    fun setActiveBotScriptId(context: Context, id: String?) {
+    fun setActiveScriptId(context: Context, id: String?) {
         prefs(context).edit().putString("active_script_id", id).apply()
     }
 
