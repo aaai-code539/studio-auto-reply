@@ -58,11 +58,10 @@ class StudioNotificationListener : NotificationListenerService() {
         val remoteInput = action?.remoteInputs?.firstOrNull { it.allowFreeFormInput }
         if (!botMode && (action == null || remoteInput == null)) return
 
-        val identity = sbn.key + "|" + sbn.postTime + "|" + message
-        val digest = java.security.MessageDigest.getInstance("SHA-256")
-            .digest(identity.toByteArray(Charsets.UTF_8))
-        val dedupeKey = digest.joinToString("") { byte -> "%02x".format(byte) }
-        val eventId = dedupeKey.take(12)
+        // The notification key + post time + text is already a bounded local
+        // identity. Avoid SHA-256, byte-array allocation and hex formatting here.
+        val dedupeKey = sbn.key + "|" + sbn.postTime + "|" + message
+        val eventId = sbn.key + ":" + sbn.postTime
         val conversationKey = resolveConversationKey(sbn, extras, title)
         val incoming = "상대 이름: $title\n메시지: $message"
         val queuedAt = SystemClock.elapsedRealtime()
@@ -308,16 +307,35 @@ class StudioNotificationListener : NotificationListenerService() {
 
     private fun findReplyAction(notification: Notification): Notification.Action? {
         val candidates = notification.actions ?: return null
-        return candidates
-            .filter { action ->
-                action.remoteInputs?.any { it.allowFreeFormInput } == true
+        var best: Notification.Action? = null
+        var bestScore = -1
+        for (action in candidates) {
+            val inputs = action.remoteInputs ?: continue
+            var acceptsFreeForm = false
+            for (input in inputs) {
+                if (input.allowFreeFormInput) {
+                    acceptsFreeForm = true
+                    break
+                }
             }
-            .sortedByDescending { action ->
-                if (Build.VERSION.SDK_INT >= 28 &&
-                    action.semanticAction == Notification.Action.SEMANTIC_ACTION_REPLY
-                ) 2 else if (action.title?.toString()?.contains("답장", ignoreCase = true) == true) 1 else 0
+            if (!acceptsFreeForm) continue
+
+            val score = if (Build.VERSION.SDK_INT >= 28 &&
+                action.semanticAction == Notification.Action.SEMANTIC_ACTION_REPLY
+            ) {
+                2
+            } else if (action.title?.toString()?.contains("답장", ignoreCase = true) == true) {
+                1
+            } else {
+                0
             }
-            .firstOrNull()
+            if (score > bestScore) {
+                best = action
+                bestScore = score
+                if (score == 2) break
+            }
+        }
+        return best
     }
 
     private fun extractText(extras: Bundle): String {
