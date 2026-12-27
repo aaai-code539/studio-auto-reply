@@ -65,7 +65,7 @@ class StudioScriptRuntimeBenchmarkTest {
         )
         assertTrue("Benchmark should execute the requested sample count", samples.size == MEASURED_ITERATIONS)
         assertTrue(
-            "Warm dispatch p95 exceeded \$TARGET_MILLIS ms: p95=\$p95 ms",
+            "Warm dispatch p95 exceeded ${TARGET_MILLIS}ms: p95=${p95}ms",
             targetMet
         )
     }
