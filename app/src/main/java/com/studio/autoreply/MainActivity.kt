@@ -104,7 +104,11 @@ class MainActivity : Activity() {
                 }
             }
         )
-        selectedPage = savedInstanceState?.getInt(STATE_SELECTED_PAGE, PAGE_INTRODUCTION) ?: PAGE_INTRODUCTION
+        selectedPage = if (hasCompletedIntroduction()) {
+            savedInstanceState?.getInt(STATE_SELECTED_PAGE, PAGE_WORKSPACE) ?: PAGE_WORKSPACE
+        } else {
+            PAGE_INTRODUCTION
+        }
         buildScreen()
         loadSettings()
         showPage(selectedPage)
@@ -226,7 +230,13 @@ class MainActivity : Activity() {
             "Android 알림 접근 권한을 사용합니다. 실제 답장은 메신저 알림에 인라인 텍스트 답장(RemoteInput) 액션이 제공되는 경우에만 가능합니다."
         ))
         content.addView(section("시작하기"))
-        content.addView(actionButton("워크스페이스 열기") { showPage(0) })
+        content.addView(actionButton("워크스페이스 열기") {
+            getSharedPreferences(PREFS_ONBOARDING, MODE_PRIVATE)
+                .edit()
+                .putBoolean(KEY_INTRODUCTION_COMPLETED, true)
+                .apply()
+            showPage(PAGE_WORKSPACE)
+        })
         content.addView(bodyText(
             "AI 자동 답장은 선택 기능입니다. 일반 스크립트 작성과 자동화에는 AI 공급자나 API 키가 필요하지 않습니다."
         ))
@@ -1161,10 +1171,18 @@ Studio.log("스크립트가 시작되었습니다.");
         ))
         if (::bottomNavigation.isInitialized) {
             bottomNavigation.select(index)
-            bottomNavigation.visibility = if (index == 2) View.GONE else View.VISIBLE
+            bottomNavigation.visibility = when {
+                index == PAGE_EDITOR -> View.GONE
+                index == PAGE_INTRODUCTION && !hasCompletedIntroduction() -> View.GONE
+                else -> View.VISIBLE
+            }
         }
         if (index == 0) refreshStatus()
     }
+
+    private fun hasCompletedIntroduction(): Boolean =
+        getSharedPreferences(PREFS_ONBOARDING, MODE_PRIVATE)
+            .getBoolean(KEY_INTRODUCTION_COMPLETED, false)
 
     private fun pageContent() = LinearLayout(this).apply {
         orientation = LinearLayout.VERTICAL
@@ -1429,6 +1447,10 @@ Studio.log("스크립트가 시작되었습니다.");
 
     companion object {
         private const val STATE_SELECTED_PAGE = "selected_bottom_page"
+        private const val PREFS_ONBOARDING = "studio_onboarding"
+        private const val KEY_INTRODUCTION_COMPLETED = "introduction_completed"
+        private const val PAGE_WORKSPACE = 0
+        private const val PAGE_EDITOR = 2
         private const val PAGE_INTRODUCTION = 5
         private const val MAX_HIGHLIGHT_CHARACTERS = 20_000
         private const val MAX_CONSOLE_ENTRIES = 500
