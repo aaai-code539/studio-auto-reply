@@ -18,7 +18,7 @@ class StudioScriptRuntimeRecoveryTest {
             message = "first",
             sender = "sender",
             isGroup = false,
-            reply = replies::add
+            reply = { replies.add(it) }
         )
         assertFalse(invalid.success)
 
@@ -35,7 +35,7 @@ class StudioScriptRuntimeRecoveryTest {
             message = "second",
             sender = "sender",
             isGroup = false,
-            reply = replies::add
+            reply = { replies.add(it) }
         )
 
         assertTrue("Recovery failed: ${recovered.error}", recovered.success)
@@ -61,7 +61,7 @@ class StudioScriptRuntimeRecoveryTest {
             message = "first",
             sender = "sender",
             isGroup = false,
-            reply = replies::add
+            reply = { replies.add(it) }
         )
         assertFalse(failed.success)
         assertTrue(replies.isEmpty())
@@ -78,7 +78,7 @@ class StudioScriptRuntimeRecoveryTest {
             message = "second",
             sender = "sender",
             isGroup = false,
-            reply = replies::add
+            reply = { replies.add(it) }
         )
 
         assertTrue("Recovery failed: ${recovered.error}", recovered.success)
