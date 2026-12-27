@@ -505,7 +505,7 @@ function response(room, msg, sender, isGroupChat, replier, imageDB) {
             setPadding(dp(10), 0, dp(4), 0)
         }
         editorFileTitle = TextView(this).apply {
-            text = "파일을 선택하세요"
+            text = "새 JavaScript 스크립트"
             textSize = 13f
             setTextColor(0xFFF1F5F9.toInt())
             typeface = android.graphics.Typeface.MONOSPACE
@@ -525,8 +525,13 @@ function response(room, msg, sender, isGroupChat, replier, imageDB) {
                 override fun onItemSelected(
                     parent: android.widget.AdapterView<*>?, view: View?, position: Int, id: Long
                 ) {
-                    // 언어 선택은 파일 탐색기 필터만 변경한다.
-                    // 열려 있는 문서와 편집 중인 내용은 그대로 유지한다.
+                    // 문서가 없으면 언어 선택만 반영하고 바로 코딩할 수 있게 한다.
+                    if (activeDocument == null && ::editorContent.isInitialized) {
+                        val language = ScriptLanguage.values().getOrNull(position) ?: ScriptLanguage.JAVASCRIPT
+                        editorFileTitle.text = "새 ${language.displayName} 스크립트"
+                        editorContent.hint = "${language.displayName} 코드를 여기에 직접 작성하세요"
+                        updateEditorStatus(false)
+                    }
                     refreshScriptList(root)
                 }
             }
@@ -586,13 +591,13 @@ function response(room, msg, sender, isGroupChat, replier, imageDB) {
             typeface = android.graphics.Typeface.MONOSPACE
             setTextColor(0xFFE2E8F0.toInt())
             setHintTextColor(0xFF71839D.toInt())
-            hint = "파일 탐색기에서 파일을 선택하세요"
+            hint = "JavaScript 코드를 여기에 직접 작성하세요"
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE or
                 InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
             setHorizontallyScrolling(true)
             setPadding(dp(12), dp(14), dp(12), dp(12))
             background = android.graphics.drawable.ColorDrawable(Color.TRANSPARENT)
-            isEnabled = false
+            isEnabled = true
             addTextChangedListener(object : android.text.TextWatcher {
                 override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
                 override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
@@ -664,7 +669,7 @@ function response(room, msg, sender, isGroupChat, replier, imageDB) {
         }, LinearLayout.LayoutParams(dp(58), dp(34)))
         root.addView(consoleHeader)
         editorMiniConsole = TextView(this).apply {
-            text = "에디터 준비 완료 · JavaScript 파일을 열어 실행하세요."
+            text = "새 JavaScript 편집기 준비 완료 · 코드를 바로 작성하세요."
             textSize = 11f
             typeface = android.graphics.Typeface.MONOSPACE
             setTextColor(0xFFCBD5E1.toInt())
@@ -761,8 +766,21 @@ function response(room, msg, sender, isGroupChat, replier, imageDB) {
     }
 
     private fun saveActiveScript() {
-        val document = activeDocument ?: run {
-            Toast.makeText(this, "먼저 파일을 선택하세요.", Toast.LENGTH_SHORT).show()
+        val document = activeDocument
+        if (document == null) {
+            promptNewScriptName { name ->
+                try {
+                    val language = ScriptLanguage.values().getOrNull(editorLanguagePicker.selectedItemPosition)
+                        ?: ScriptLanguage.JAVASCRIPT
+                    activeDocument = scriptRepository.create(name, language, editorContent.text.toString())
+                    editorFileTitle.text = "\${activeDocument!!.name}.\${language.fileExtension}"
+                    updateEditorStatus(false)
+                    refreshScriptList(pages[2] as? LinearLayout ?: return@promptNewScriptName)
+                    Toast.makeText(this, "스크립트를 저장했습니다.", Toast.LENGTH_SHORT).show()
+                } catch (error: Exception) {
+                    showError("저장 실패", error)
+                }
+            }
             return
         }
         try {
@@ -772,6 +790,29 @@ function response(room, msg, sender, isGroupChat, replier, imageDB) {
         } catch (error: Exception) {
             showError("저장 실패", error)
         }
+    }
+
+    private fun promptNewScriptName(onName: (String) -> Unit) {
+        val input = EditText(this).apply {
+            setSingleLine(true)
+            setText("my-script")
+            selectAll()
+            hint = "스크립트 이름"
+        }
+        AlertDialog.Builder(this)
+            .setTitle("스크립트 저장")
+            .setMessage("현재 에디터의 코드를 새 스크립트로 저장합니다.")
+            .setView(input)
+            .setNegativeButton("취소", null)
+            .setPositiveButton("저장") { _, _ ->
+                val name = input.text.toString().trim()
+                if (name.isBlank()) {
+                    Toast.makeText(this, "스크립트 이름을 입력하세요.", Toast.LENGTH_SHORT).show()
+                } else {
+                    onName(name)
+                }
+            }
+            .show()
     }
 
     private fun toggleMessengerBot() {
@@ -808,12 +849,11 @@ function response(room, msg, sender, isGroupChat, replier, imageDB) {
     }
 
     private fun activateMessengerBotScript() {
-        val document = activeDocument
-        if (document == null) {
-            Toast.makeText(this, "먼저 JavaScript 파일을 열어 주세요.", Toast.LENGTH_SHORT).show()
-            return
-        }
-        if (document.language != ScriptLanguage.JAVASCRIPT) {
+        val language = ScriptLanguage.values().getOrNull(editorLanguagePicker.selectedItemPosition)
+            ?: ScriptLanguage.JAVASCRIPT
+        if (language != ScriptLanguage.JAVASCRIPT ||
+            activeDocument?.language?.let { it != ScriptLanguage.JAVASCRIPT } == true
+        ) {
             Toast.makeText(this, "MessengerBot API1/API2는 JavaScript만 지원합니다.", Toast.LENGTH_LONG).show()
             return
         }
@@ -822,23 +862,50 @@ function response(room, msg, sender, isGroupChat, replier, imageDB) {
             startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
             return
         }
-        try {
-            val saved = scriptRepository.save(document.copy(content = editorContent.text.toString()))
-            activeDocument = saved
-            StudioPrefs.setActiveBotScriptId(this, saved.id)
-            StudioPrefs.setBotScriptEnabled(this, true)
-            updateEditorStatus(false)
-            refreshStatus()
-            editorMiniConsole.text = "MessengerBot 활성화 · API1 response() / API2 message listener"
-            Toast.makeText(this, "MessengerBot 스크립트를 활성화했습니다.", Toast.LENGTH_LONG).show()
-        } catch (error: Exception) {
-            showError("MessengerBot 지정 실패", error)
+        val activate: (ScriptDocument) -> Unit = { document ->
+            try {
+                val saved = scriptRepository.save(document.copy(content = editorContent.text.toString()))
+                activeDocument = saved
+                StudioPrefs.setActiveBotScriptId(this, saved.id)
+                StudioPrefs.setBotScriptEnabled(this, true)
+                updateEditorStatus(false)
+                refreshStatus()
+                editorMiniConsole.text = "MessengerBot 활성화 · API1 response() / API2 message listener"
+                Toast.makeText(this, "현재 JavaScript 코드를 MessengerBot으로 지정하고 실행했습니다.", Toast.LENGTH_LONG).show()
+            } catch (error: Exception) {
+                showError("MessengerBot 지정 실패", error)
+            }
+        }
+        val current = activeDocument
+        if (current != null) {
+            activate(current)
+        } else {
+            promptNewScriptName { name ->
+                try {
+                    val created = scriptRepository.create(name, ScriptLanguage.JAVASCRIPT, editorContent.text.toString())
+                    activate(created)
+                } catch (error: Exception) {
+                    showError("MessengerBot 지정 실패", error)
+                }
+            }
         }
     }
 
     private fun runActiveScript() {
-        val document = activeDocument ?: run {
-            Toast.makeText(this, "먼저 파일을 선택하세요.", Toast.LENGTH_SHORT).show()
+        val document = activeDocument
+        if (document == null) {
+            promptNewScriptName { name ->
+                try {
+                    val language = ScriptLanguage.values().getOrNull(editorLanguagePicker.selectedItemPosition)
+                        ?: ScriptLanguage.JAVASCRIPT
+                    val saved = scriptRepository.create(name, language, editorContent.text.toString())
+                    activeDocument = saved
+                    updateEditorStatus(false)
+                    executeScript(saved)
+                } catch (error: Exception) {
+                    showError("실행 준비 실패", error)
+                }
+            }
             return
         }
         try {
