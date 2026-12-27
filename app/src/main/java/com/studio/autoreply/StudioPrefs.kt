@@ -22,14 +22,14 @@ object StudioPrefs {
     }
 
     fun automationEnabled(context: Context): Boolean =
-        prefs(context).getBoolean("automation_enabled", false)
+        prefs(context).getBoolean("automation_enabled", prefs(context).getBoolean("bot_script_enabled", false))
 
     fun setAutomationEnabled(context: Context, enabled: Boolean) {
         prefs(context).edit().putBoolean("automation_enabled", enabled).apply()
     }
 
     fun activeScriptId(context: Context): String? =
-        prefs(context).getString("active_script_id", null)
+        prefs(context).getString("active_script_id", prefs(context).getString("active_bot_script_id", null))
 
     fun setActiveBotScriptId(context: Context, id: String?) {
         prefs(context).edit().putString("active_script_id", id).apply()
