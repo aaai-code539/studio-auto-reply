@@ -38,7 +38,7 @@ private data class ConsoleEntry(val level: String, val message: String, val time
 
 class MainActivity : Activity() {
     private lateinit var status: TextView
-    private lateinit var messengerBotToggleButton: Button
+    private lateinit var automationToggleButton: Button
     private lateinit var provider: EditText
     private lateinit var endpoint: EditText
     private lateinit var model: EditText
@@ -225,22 +225,16 @@ class MainActivity : Activity() {
         content.addView(actionButton("코드로 자동화 만들기") { showPage(1) })
         content.addView(actionButton("내 스크립트 편집하기") { showPage(2) })
 
-        content.addView(section("MessengerBot API 안내"))
+        content.addView(section("STUDIO 이벤트 자동화"))
         content.addView(infoCard(
-            "API1 · response()",
-            "호환 런타임은 알림 메시지마다 response(room, msg, sender, isGroupChat, replier, imageDB)를 호출하고 replier.reply()를 카카오톡 알림 답장 액션으로 연결합니다. imageDB는 아직 빈 객체입니다."
-        ))
-        content.addView(infoCard(
-            "API2 · message 이벤트",
-            "BotManager.getCurrentBot(), addListener(Event.MESSAGE / Event.COMMAND), setCommandPrefix(), Bot.send()의 호환 경로를 제공합니다. 이벤트는 카카오톡 알림으로 노출된 메시지에 한정됩니다."
+            "자체 이벤트 API",
+            "Studio.on(\"message\", handler)로 이벤트를 구독하고 event.reply()로 현재 대화에 응답합니다. 명령어 이벤트와 로그도 STUDIO API로 제공합니다."
         ))
         content.addView(bodyText(
-            "실행 브리지는 연결되어 있지만 전체 MessengerBot API를 복제한 것은 아닙니다. JavaScript(Rhino)만 실행하며, 이미지 DB·입퇴장 이벤트·대화방 목록 등은 아직 지원하지 않습니다. 실제 답장은 카카오톡 알림에 텍스트 RemoteInput 답장 액션이 있을 때만 가능합니다."
+            "현재 연결된 이벤트 소스는 Android 알림 기반 카카오톡 메시지입니다. 카카오톡은 STUDIO의 여러 연동 어댑터 중 하나이며, 알림에 답장 액션이 제공될 때만 메시지를 전송할 수 있습니다."
         ))
-        messengerBotToggleButton = actionButton("MessengerBot 실행 켜기") {
-            toggleMessengerBot()
-        }
-        content.addView(messengerBotToggleButton)
+        automationToggleButton = actionButton("스크립트 자동화 켜기") { toggleAutomation() }
+        content.addView(automationToggleButton)
 
         content.addView(section("자동화 도구"))
         content.addView(infoCard(
@@ -327,17 +321,17 @@ class MainActivity : Activity() {
         }
         content.addView(languageGrid)
 
-        content.addView(section("2. API 소개"))
+        content.addView(section("2. STUDIO API"))
         content.addView(infoCard(
-            "MessengerBot API1 · response()",
-            "호환 런타임은 수신된 알림 메시지마다 response(room, msg, sender, isGroupChat, replier, imageDB)를 호출하며 replier.reply()를 실제 알림 답장 액션에 연결합니다. imageDB는 빈 객체로 전달됩니다."
+            "이벤트 구독",
+            "Studio.on(\"message\", function(event) { ... })로 이벤트를 구독합니다. event.content, event.sender, event.room, event.isGroup, event.reply()를 사용할 수 있습니다."
         ))
         content.addView(infoCard(
-            "MessengerBot API2 · BotManager",
-            "BotManager.getCurrentBot()으로 봇을 가져와 Event.MESSAGE 또는 Event.COMMAND 리스너를 등록합니다. msg.content, msg.sender, msg.room, msg.reply() 등 알림에서 확보할 수 있는 필드를 제공합니다."
+            "명령어와 로그",
+            "Studio.setCommandPrefix(\"!\")로 명령어 접두사를 설정하고 Studio.on(\"command\", handler)로 처리합니다. Studio.log()로 콘솔에 기록합니다."
         ))
         content.addView(bodyText(
-            "API1/API2 호환 실행 브리지가 연결되어 있습니다. JavaScript(Rhino)에서 API1 response()/replier.reply()와 API2 BotManager 메시지·명령 리스너를 처리합니다. 다만 전체 MessengerBot API가 아니며 imageDB는 빈 객체이고 입퇴장·이미지·대화방 관리 이벤트는 아직 지원하지 않습니다. 카카오톡 알림에 답장 액션이 제공되어야 실제 전송됩니다."
+            "현재 메시지 이벤트는 카카오톡 알림 어댑터를 통해 들어옵니다. 다른 플랫폼과 이벤트 소스는 별도 어댑터로 추가할 수 있습니다."
         ))
 
         content.addView(section("3. 프로젝트 템플릿 선택"))
@@ -352,8 +346,7 @@ class MainActivity : Activity() {
         )
         val templateDescriptions = listOf(
             "none" to "일반 프로젝트 · API 없음",
-            "messenger-bot" to "API1 예제 템플릿",
-            "messenger-bot-api2" to "API2 예제 템플릿",
+            "event-script" to "STUDIO 이벤트 스크립트",
             "introduction" to "프로젝트 소개 문서"
         )
         fun renderTemplateSelection() {
@@ -365,13 +358,13 @@ class MainActivity : Activity() {
             }
             val description = when (selectedTemplate) {
                 "none" -> "API 연결 없이 독립적인 스크립트와 로직을 작성하는 일반 프로젝트입니다."
-                "messenger-bot-api2" -> "API2 예제 코드 템플릿입니다. API2 소개는 위 안내에서 언제든 확인할 수 있습니다."
+                "event-script" -> "STUDIO 자체 이벤트 API를 사용하는 메시지 자동화 예제입니다."
                 "introduction" -> "프로젝트 목적, 사용 방법, 스크립트 설명을 작성하는 소개 문서를 생성합니다."
                 else -> "API1 response() 예제 코드 템플릿입니다. API1 소개는 위 안내에서 언제든 확인할 수 있습니다."
             }
             val title = when (selectedTemplate) {
                 "none" -> "선택됨 · 일반 프로젝트 (API 없음)"
-                "messenger-bot-api2" -> "선택됨 · API2 예제"
+                "event-script" -> "선택됨 · 이벤트 스크립트"
                 "introduction" -> "선택됨 · 프로젝트 소개 문서"
                 else -> "선택됨 · API1 예제"
             }
@@ -380,7 +373,7 @@ class MainActivity : Activity() {
             nameInput.setText(when (selectedTemplate) {
                 "none" -> "new-project"
                 "introduction" -> "project-introduction"
-                "messenger-bot-api2" -> "messenger-bot-api2-v1"
+                "event-script" -> "studio-event-script"
                 else -> "messenger-bot-api1-v1"
             })
         }
@@ -430,22 +423,17 @@ class MainActivity : Activity() {
 """
                     else -> "// STUDIO 프로젝트 소개\\n// 프로젝트 목적 / 주요 기능 / 실행 방법 / 스크립트 설명\\n"
                 }
-                "messenger-bot-api2" -> when (selectedLanguage) {
-                    ScriptLanguage.JAVASCRIPT -> """// STUDIO MessengerBot API2 · Rhino ES5
-var bot = BotManager.getCurrentBot();
-
-function onMessage(msg) {
-    // 원하는 메시지 처리 로직을 직접 작성하세요.
-}
-bot.addListener(Event.MESSAGE, onMessage);
+                "event-script" -> when (selectedLanguage) {
+                    ScriptLanguage.JAVASCRIPT -> """// STUDIO 이벤트 스크립트 · Rhino ES5
+Studio.on("message", function(event) {
+    Studio.log(event.sender + ": " + event.content);
+});
 """
-                    else -> "// MessengerBot API2는 JavaScript(Rhino)에서 지원합니다.\\n"
+                    else -> "// STUDIO 이벤트 API 실행은 JavaScript 런타임에서 지원합니다.\\n"
                 }
                 else -> when (selectedLanguage) {
-                    ScriptLanguage.JAVASCRIPT -> """// STUDIO MessengerBot API1 · Rhino ES5
-function response(room, msg, sender, isGroupChat, replier, imageDB) {
-    // 메시지 처리 로직
-}
+                    ScriptLanguage.JAVASCRIPT -> """// STUDIO JavaScript
+Studio.log("스크립트가 시작되었습니다.");
 """
                     ScriptLanguage.TYPESCRIPT -> "// STUDIO TypeScript\\nfunction onMessage(message: string): void {\\n    // 메시지 처리 로직\\n}\\n"
                     ScriptLanguage.PYTHON -> "# STUDIO Python\\ndef on_message(message):\\n    pass\\n"
@@ -544,8 +532,8 @@ function response(room, msg, sender, isGroupChat, replier, imageDB) {
             marginStart = dp(6)
         })
         root.addView(toolbar)
-        root.addView(editorTool("현재 JavaScript를 MessengerBot으로 지정") {
-            activateMessengerBotScript()
+        root.addView(editorTool("현재 JavaScript를 이벤트 자동화에 연결") {
+            activateAutomationScript()
         }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(38)).apply {
             topMargin = dp(7)
         })
@@ -815,50 +803,50 @@ function response(room, msg, sender, isGroupChat, replier, imageDB) {
             .show()
     }
 
-    private fun toggleMessengerBot() {
-        if (StudioPrefs.botScriptEnabled(this)) {
-            StudioPrefs.setBotScriptEnabled(this, false)
+    private fun toggleAutomation() {
+        if (StudioPrefs.automationEnabled(this)) {
+            StudioPrefs.setAutomationEnabled(this, false)
             refreshStatus()
-            Toast.makeText(this, "MessengerBot 실행을 중지했습니다.", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, "스크립트 자동화을 중지했습니다.", Toast.LENGTH_SHORT).show()
             return
         }
 
         if (!hasNotificationAccess()) {
-            Toast.makeText(this, "MessengerBot을 실행하려면 카카오톡 알림 접근 권한이 필요합니다.", Toast.LENGTH_LONG).show()
+            Toast.makeText(this, "이벤트 자동화를 사용하려면 카카오톡 알림 접근 권한이 필요합니다.", Toast.LENGTH_LONG).show()
             startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
             return
         }
 
         val scriptId = StudioPrefs.activeBotScriptId(this)
         if (scriptId.isNullOrBlank()) {
-            Toast.makeText(this, "먼저 에디터에서 JavaScript 파일을 열고 MessengerBot으로 지정하세요.", Toast.LENGTH_LONG).show()
+            Toast.makeText(this, "먼저 에디터에서 JavaScript 파일을 열고 이벤트 자동화에 연결하세요.", Toast.LENGTH_LONG).show()
             showPage(2)
             return
         }
 
         try {
             scriptRepository.read(scriptId, ScriptLanguage.JAVASCRIPT, scriptId)
-            StudioPrefs.setBotScriptEnabled(this, true)
+            StudioPrefs.setAutomationEnabled(this, true)
             refreshStatus()
-            Toast.makeText(this, "MessengerBot API1/API2 실행을 시작했습니다.", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, "STUDIO 이벤트 자동화를 시작했습니다.", Toast.LENGTH_SHORT).show()
         } catch (error: Exception) {
-            StudioPrefs.setBotScriptEnabled(this, false)
+            StudioPrefs.setAutomationEnabled(this, false)
             refreshStatus()
-            showError("MessengerBot 실행 실패", error)
+            showError("스크립트 자동화 실패", error)
         }
     }
 
-    private fun activateMessengerBotScript() {
+    private fun activateAutomationScript() {
         val language = ScriptLanguage.values().getOrNull(editorLanguagePicker.selectedItemPosition)
             ?: ScriptLanguage.JAVASCRIPT
         if (language != ScriptLanguage.JAVASCRIPT ||
             activeDocument?.language?.let { it != ScriptLanguage.JAVASCRIPT } == true
         ) {
-            Toast.makeText(this, "MessengerBot API1/API2는 JavaScript만 지원합니다.", Toast.LENGTH_LONG).show()
+            Toast.makeText(this, "현재 이벤트 런타임은 JavaScript만 지원합니다.", Toast.LENGTH_LONG).show()
             return
         }
         if (!hasNotificationAccess()) {
-            Toast.makeText(this, "MessengerBot을 실행하려면 카카오톡 알림 접근 권한이 필요합니다.", Toast.LENGTH_LONG).show()
+            Toast.makeText(this, "이벤트 자동화를 사용하려면 카카오톡 알림 접근 권한이 필요합니다.", Toast.LENGTH_LONG).show()
             startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
             return
         }
@@ -867,13 +855,13 @@ function response(room, msg, sender, isGroupChat, replier, imageDB) {
                 val saved = scriptRepository.save(document.copy(content = editorContent.text.toString()))
                 activeDocument = saved
                 StudioPrefs.setActiveBotScriptId(this, saved.id)
-                StudioPrefs.setBotScriptEnabled(this, true)
+                StudioPrefs.setAutomationEnabled(this, true)
                 updateEditorStatus(false)
                 refreshStatus()
-                editorMiniConsole.text = "MessengerBot 활성화 · API1 response() / API2 message listener"
-                Toast.makeText(this, "현재 JavaScript 코드를 MessengerBot으로 지정하고 실행했습니다.", Toast.LENGTH_LONG).show()
+                editorMiniConsole.text = "STUDIO 이벤트 자동화 활성화"
+                Toast.makeText(this, "현재 JavaScript 코드를 이벤트 자동화에 연결하고 실행했습니다.", Toast.LENGTH_LONG).show()
             } catch (error: Exception) {
-                showError("MessengerBot 지정 실패", error)
+                showError("자동화 연결 실패", error)
             }
         }
         val current = activeDocument
@@ -885,7 +873,7 @@ function response(room, msg, sender, isGroupChat, replier, imageDB) {
                     val created = scriptRepository.create(name, ScriptLanguage.JAVASCRIPT, editorContent.text.toString())
                     activate(created)
                 } catch (error: Exception) {
-                    showError("MessengerBot 지정 실패", error)
+                    showError("자동화 연결 실패", error)
                 }
             }
         }
@@ -1370,17 +1358,17 @@ function response(room, msg, sender, isGroupChat, replier, imageDB) {
         val permission = if (hasNotificationAccess()) "허용됨" else "허용되지 않음"
         val auto = if (StudioPrefs.autoReply(this)) "켜짐" else "꺼짐"
         val consent = if (StudioPrefs.dataTransferConsent(this)) "동의함" else "미동의"
-        val bot = if (StudioPrefs.botScriptEnabled(this)) {
+        val bot = if (StudioPrefs.automationEnabled(this)) {
             "켜짐 · " + (StudioPrefs.activeBotScriptId(this) ?: "스크립트 미지정")
         } else {
             "꺼짐"
         }
-        status.text = "카카오톡 알림 접근: $permission\nMessengerBot API1/API2: $bot\nAI 자동 답장: $auto\nAI 데이터 전송 동의: $consent"
-        if (::messengerBotToggleButton.isInitialized) {
-            messengerBotToggleButton.text = if (StudioPrefs.botScriptEnabled(this)) {
-                "MessengerBot 실행 끄기"
+        status.text = "카카오톡 알림 접근: $permission\nSTUDIO 이벤트 API: $bot\nAI 자동 답장: $auto\nAI 데이터 전송 동의: $consent"
+        if (::automationToggleButton.isInitialized) {
+            automationToggleButton.text = if (StudioPrefs.automationEnabled(this)) {
+                "스크립트 자동화 끄기"
             } else {
-                "MessengerBot 실행 켜기"
+                "스크립트 자동화 켜기"
             }
         }
     }
