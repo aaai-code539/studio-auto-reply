@@ -187,8 +187,11 @@ class StudioNotificationListener : NotificationListenerService() {
                 stage = "bot_script"
                 val scriptId = StudioPrefs.activeBotScriptId(this)
                     ?: throw IllegalStateException("활성 MessengerBot 스크립트가 지정되지 않았습니다.")
+                val scriptLoadStartedAt = SystemClock.elapsedRealtime()
                 val document = loadBotScript(scriptId)
+                val scriptLoadMs = SystemClock.elapsedRealtime() - scriptLoadStartedAt
                 val replySubmitted = java.util.concurrent.atomic.AtomicBoolean(false)
+                var sendSubmitMs = 0L
                 val result = botRuntime.dispatch(
                     id = document.id,
                     scriptSource = document.content,
@@ -202,10 +205,18 @@ class StudioNotificationListener : NotificationListenerService() {
                     if (!replySubmitted.compareAndSet(false, true)) {
                         throw IllegalStateException("한 메시지 이벤트에는 한 번만 답장할 수 있습니다.")
                     }
+                    val sendStartedAt = SystemClock.elapsedRealtime()
                     sendReply(replyAction, input, replyText.take(MAX_REPLY_LENGTH))
+                    sendSubmitMs = SystemClock.elapsedRealtime() - sendStartedAt
                 }
                 if (!result.success) throw IllegalStateException(result.error ?: "봇 스크립트 실행 실패")
-                Log.i(TAG, "event=" + task.eventId + " bot_script_complete runtime_ms=" + result.durationMillis)
+                val totalMs = SystemClock.elapsedRealtime() - task.receivedAt
+                Log.i(
+                    TAG,
+                    "event=${task.eventId} bot_script_complete " +
+                        "script_load_ms=$scriptLoadMs runtime_ms=${result.durationMillis} " +
+                        "send_submit_ms=$sendSubmitMs total_ms=$totalMs"
+                )
                 return
             }
 
@@ -251,24 +262,32 @@ class StudioNotificationListener : NotificationListenerService() {
      * Reuses the active script source when its revision is unchanged.
      * Cache validation and repository writes share one lock, preventing stale cache hits.
      */
-    private fun loadBotScript(scriptId: String): ScriptDocument =
-        synchronized(scriptCacheLock) {
+    private fun loadBotScript(scriptId: String): ScriptDocument {
+        val startedAt = SystemClock.elapsedRealtimeNanos()
+        var cacheResult = "miss"
+        val document = synchronized(scriptCacheLock) {
             val cached = cachedBotScript?.takeIf { it.id == scriptId }
             val knownRevision = cached?.revision ?: -1L
             val snapshot = ScriptRepository(this)
                 .readJavaScriptSnapshotIfChanged(scriptId, knownRevision)
-            val document = snapshot.first ?: cached?.document
+            val currentDocument = snapshot.first ?: cached?.document
                 ?: throw IllegalStateException("스크립트 캐시 상태가 올바르지 않습니다.")
 
-            if (snapshot.first != null) {
+            if (snapshot.first == null && cached != null) {
+                cacheResult = "hit"
+            } else if (snapshot.first != null) {
                 cachedBotScript = CachedBotScript(
                     id = scriptId,
                     revision = snapshot.second,
-                    document = document
+                    document = currentDocument
                 )
             }
-            document
+            currentDocument
         }
+        val elapsedMicros = (SystemClock.elapsedRealtimeNanos() - startedAt) / 1_000L
+        Log.i(TAG, "script_cache result=$cacheResult validation_us=$elapsedMicros")
+        return document
+    }
 
     private fun resolveConversationKey(
         sbn: StatusBarNotification,
