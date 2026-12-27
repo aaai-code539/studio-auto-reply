@@ -68,7 +68,7 @@ class StudioScriptRuntime(
             val prefix = commandPrefix
             if (!prefix.isNullOrEmpty() && message.startsWith(prefix)) {
                 val parts = message.removePrefix(prefix).trim()
-                    .split(Regex("\\\\s+")).filter { it.isNotBlank() }
+                    .split(Regex("\\s+")).filter { it.isNotBlank() }
                 if (parts.isNotEmpty()) {
                     ScriptableObject.putProperty(messageEvent, "command", parts.first())
                     ScriptableObject.putProperty(messageEvent, "args",
