@@ -374,7 +374,7 @@ class MainActivity : Activity() {
                 "none" -> "new-project"
                 "introduction" -> "project-introduction"
                 "event-script" -> "studio-event-script"
-                else -> "messenger-bot-api1-v1"
+                else -> "studio-script"
             })
         }
         templateDescriptions.forEach { (template, label) ->
@@ -385,7 +385,7 @@ class MainActivity : Activity() {
             templateButtons[template] = button
             content.addView(button)
         }
-        content.addView(actionButton("API 선택 해제 · 일반 프로젝트로 전환") {
+        content.addView(actionButton("템플릿 선택 해제 · 일반 프로젝트로 전환") {
             selectedTemplate = "none"
             renderTemplateSelection()
             Toast.makeText(this, "API 템플릿 선택을 해제했습니다.", Toast.LENGTH_SHORT).show()
@@ -852,8 +852,8 @@ Studio.log("스크립트가 시작되었습니다.");
                 StudioPrefs.setActiveScriptId(this, saved.id)
                 updateEditorStatus(false)
                 refreshStatus()
-                editorMiniConsole.text = "STUDIO 이벤트 자동화 활성화"
-                Toast.makeText(this, "현재 JavaScript 코드를 이벤트 자동화에 연결하고 실행했습니다.", Toast.LENGTH_LONG).show()
+                editorMiniConsole.text = "STUDIO 이벤트 스크립트 연결 완료"
+                Toast.makeText(this, "현재 JavaScript 코드를 이벤트 자동화 스크립트로 연결했습니다.", Toast.LENGTH_LONG).show()
             } catch (error: Exception) {
                 showError("자동화 연결 실패", error)
             }
