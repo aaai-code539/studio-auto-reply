@@ -199,7 +199,7 @@ class MainActivity : Activity() {
     private fun buildWorkspacePage(): View {
         val content = pageContent()
         content.addView(section("워크스페이스"))
-        content.addView(bodyText("메신저 자동화와 스크립트 프로젝트를 관리하는 STUDIO 개발 환경입니다."))
+        content.addView(bodyText("다양한 자동화 프로그램과 스크립트 프로젝트를 개발하는 STUDIO 작업공간입니다."))
 
         content.addView(section("실행 상태"))
         status = bodyText("")
@@ -366,7 +366,7 @@ class MainActivity : Activity() {
                 "none" -> "선택됨 · 일반 프로젝트 (API 없음)"
                 "event-script" -> "선택됨 · 이벤트 스크립트"
                 "introduction" -> "선택됨 · 프로젝트 소개 문서"
-                else -> "선택됨 · API1 예제"
+                else -> "선택됨 · 일반 프로젝트"
             }
             (templatePreview.getChildAt(0) as TextView).text = title
             (templatePreview.getChildAt(1) as TextView).text = description
@@ -850,7 +850,6 @@ Studio.log("스크립트가 시작되었습니다.");
                 val saved = scriptRepository.save(document.copy(content = editorContent.text.toString()))
                 activeDocument = saved
                 StudioPrefs.setActiveScriptId(this, saved.id)
-                StudioPrefs.setAutomationEnabled(this, true)
                 updateEditorStatus(false)
                 refreshStatus()
                 editorMiniConsole.text = "STUDIO 이벤트 자동화 활성화"
