@@ -360,7 +360,7 @@ class MainActivity : Activity() {
                 "none" -> "API 연결 없이 독립적인 스크립트와 로직을 작성하는 일반 프로젝트입니다."
                 "event-script" -> "STUDIO 자체 이벤트 API를 사용하는 메시지 자동화 예제입니다."
                 "introduction" -> "프로젝트 목적, 사용 방법, 스크립트 설명을 작성하는 소개 문서를 생성합니다."
-                else -> "API1 response() 예제 코드 템플릿입니다. API1 소개는 위 안내에서 언제든 확인할 수 있습니다."
+                else -> "일반 STUDIO JavaScript 프로젝트입니다."
             }
             val title = when (selectedTemplate) {
                 "none" -> "선택됨 · 일반 프로젝트 (API 없음)"
@@ -807,7 +807,7 @@ Studio.log("스크립트가 시작되었습니다.");
         if (StudioPrefs.automationEnabled(this)) {
             StudioPrefs.setAutomationEnabled(this, false)
             refreshStatus()
-            Toast.makeText(this, "스크립트 자동화을 중지했습니다.", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, "스크립트 자동화를 중지했습니다.", Toast.LENGTH_SHORT).show()
             return
         }
 
@@ -817,9 +817,9 @@ Studio.log("스크립트가 시작되었습니다.");
             return
         }
 
-        val scriptId = StudioPrefs.activeBotScriptId(this)
+        val scriptId = StudioPrefs.activeScriptId(this)
         if (scriptId.isNullOrBlank()) {
-            Toast.makeText(this, "먼저 에디터에서 JavaScript 파일을 열고 이벤트 자동화에 연결하세요.", Toast.LENGTH_LONG).show()
+            Toast.makeText(this, "먼저 JavaScript 스크립트를 저장하고 이벤트 자동화에 연결하세요.", Toast.LENGTH_LONG).show()
             showPage(2)
             return
         }
@@ -845,16 +845,11 @@ Studio.log("스크립트가 시작되었습니다.");
             Toast.makeText(this, "현재 이벤트 런타임은 JavaScript만 지원합니다.", Toast.LENGTH_LONG).show()
             return
         }
-        if (!hasNotificationAccess()) {
-            Toast.makeText(this, "이벤트 자동화를 사용하려면 카카오톡 알림 접근 권한이 필요합니다.", Toast.LENGTH_LONG).show()
-            startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
-            return
-        }
         val activate: (ScriptDocument) -> Unit = { document ->
             try {
                 val saved = scriptRepository.save(document.copy(content = editorContent.text.toString()))
                 activeDocument = saved
-                StudioPrefs.setActiveBotScriptId(this, saved.id)
+                StudioPrefs.setActiveScriptId(this, saved.id)
                 StudioPrefs.setAutomationEnabled(this, true)
                 updateEditorStatus(false)
                 refreshStatus()
@@ -1359,7 +1354,7 @@ Studio.log("스크립트가 시작되었습니다.");
         val auto = if (StudioPrefs.autoReply(this)) "켜짐" else "꺼짐"
         val consent = if (StudioPrefs.dataTransferConsent(this)) "동의함" else "미동의"
         val bot = if (StudioPrefs.automationEnabled(this)) {
-            "켜짐 · " + (StudioPrefs.activeBotScriptId(this) ?: "스크립트 미지정")
+            "켜짐 · " + (StudioPrefs.activeScriptId(this) ?: "스크립트 미지정")
         } else {
             "꺼짐"
         }
