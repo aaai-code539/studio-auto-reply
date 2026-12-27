@@ -24,7 +24,7 @@ class StudioNotificationListener : NotificationListenerService() {
         ThreadPoolExecutor.AbortPolicy()
     )
 
-    private val botRuntime by lazy { MessengerBotCompatRuntime() }
+    private val botRuntime by lazy { StudioScriptRuntime() }
     private val schedulerLock = Any()
     private val conversationQueues = HashMap<String, ArrayDeque<PendingReply>>()
     private val activeConversations = HashSet<String>()
@@ -41,7 +41,7 @@ class StudioNotificationListener : NotificationListenerService() {
     override fun onNotificationPosted(sbn: StatusBarNotification) {
         val receivedAt = SystemClock.elapsedRealtime()
         if (sbn.packageName != KAKAO_PACKAGE) return
-        val botMode = StudioPrefs.botScriptEnabled(this)
+        val botMode = StudioPrefs.automationEnabled(this)
         val aiMode = StudioPrefs.autoReply(this) && StudioPrefs.dataTransferConsent(this)
         if (!botMode && !aiMode) return
 
@@ -182,9 +182,9 @@ class StudioNotificationListener : NotificationListenerService() {
                 "queue_remaining=$pendingCount workers=${executor.activeCount}"
         )
         try {
-            if (StudioPrefs.botScriptEnabled(this)) {
+            if (StudioPrefs.automationEnabled(this)) {
                 stage = "bot_script"
-                val scriptId = StudioPrefs.activeBotScriptId(this)
+                val scriptId = StudioPrefs.activeScriptId(this)
                     ?: throw IllegalStateException("활성 MessengerBot 스크립트가 지정되지 않았습니다.")
                 val scriptLoadStartedAt = SystemClock.elapsedRealtime()
                 val document = loadBotScript(scriptId)
