@@ -18,7 +18,7 @@ class StudioBottomNavigation(
     context: Context,
     private val onSelected: (Int) -> Unit
 ) : LinearLayout(context) {
-    private val items = listOf("워크스페이스", "만들기", "에디터", "콘솔", "설정")
+    private val items = listOf("소개", "워크스페이스", "콘솔", "설정")
     private val iconViews = ArrayList<OutlinedNavigationIcon>()
     private val labels = ArrayList<TextView>()
     private var selectedIndex = 0
@@ -38,7 +38,7 @@ class StudioBottomNavigation(
                 isFocusable = true
                 setPadding(dp(2), dp(3), dp(2), dp(3))
                 contentDescription = label
-                setOnClickListener { select(index, true) }
+                setOnClickListener { onSelected(pageForNavigation(index)) }
                 layoutParams = LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f)
             }
 
@@ -58,11 +58,11 @@ class StudioBottomNavigation(
             iconViews.add(icon)
             labels.add(text)
         }
-        select(0, false)
+        select(5, false)
     }
 
-    fun select(index: Int, notify: Boolean = false) {
-        if (index !in items.indices) return
+    fun select(pageIndex: Int, notify: Boolean = false) {
+        val index = navigationIndexForPage(pageIndex)
         selectedIndex = index
         iconViews.forEachIndexed { itemIndex, icon ->
             val active = itemIndex == selectedIndex
@@ -73,7 +73,21 @@ class StudioBottomNavigation(
             labels[itemIndex].paint.isFakeBoldText = active
             getChildAt(itemIndex).isSelected = active
         }
-        if (notify) onSelected(index)
+        if (notify) onSelected(pageForNavigation(index))
+    }
+
+    private fun pageForNavigation(index: Int): Int = when (index) {
+        0 -> 5
+        1 -> 0
+        2 -> 3
+        else -> 4
+    }
+
+    private fun navigationIndexForPage(pageIndex: Int): Int = when (pageIndex) {
+        5 -> 0
+        0, 1, 2 -> 1
+        3 -> 2
+        else -> 3
     }
 
     private fun dp(value: Int): Int =
@@ -109,13 +123,18 @@ private class OutlinedNavigationIcon(
         paint.style = Paint.Style.STROKE
 
         when (iconType) {
-            0 -> drawWorkspace(canvas)
-            1 -> drawCreate(canvas)
-            2 -> drawEditor(canvas)
-            3 -> drawConsole(canvas)
+            0 -> drawIntroduction(canvas)
+            1 -> drawWorkspace(canvas)
+            2 -> drawConsole(canvas)
             else -> drawSettings(canvas)
         }
         canvas.restore()
+    }
+
+    private fun drawIntroduction(canvas: Canvas) {
+        canvas.drawCircle(12f, 12f, 9f, paint)
+        canvas.drawLine(12f, 10f, 12f, 16f, paint)
+        canvas.drawCircle(12f, 7f, 0.7f, paint)
     }
 
     private fun drawWorkspace(canvas: Canvas) {
