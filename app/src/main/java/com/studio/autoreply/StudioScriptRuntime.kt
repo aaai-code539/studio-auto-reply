@@ -45,20 +45,33 @@ class StudioScriptRuntime(
 
             val changed = scope == null || scriptId != id || source != scriptSource
             if (changed) {
-                listeners.clear()
-                commandPrefix = null
+                // Build and execute a new script in isolated state. Commit it only after
+                // top-level initialization succeeds, so syntax/runtime errors are retryable.
+                val stagedListeners =
+                    LinkedHashMap<String, MutableList<org.mozilla.javascript.Function>>()
+                var stagedCommandPrefix: String? = null
                 val freshScope = cx.initSafeStandardObjects()
+                installApi(
+                    cx = cx,
+                    target = freshScope,
+                    registeredListeners = stagedListeners,
+                    setPrefix = { value -> stagedCommandPrefix = value }
+                )
+                val freshCompiled = cx.compileString(scriptSource, id, 1, null)
+                freshCompiled.exec(cx, freshScope)
+
                 scope = freshScope
                 scriptId = id
                 source = scriptSource
-                installApi(cx, freshScope)
-                compiled = cx.compileString(scriptSource, id, 1, null)
+                compiled = freshCompiled
+                listeners.clear()
+                listeners.putAll(stagedListeners)
+                commandPrefix = stagedCommandPrefix
             }
 
             val activeScope = scope ?: error("스크립트 실행 영역을 초기화하지 못했습니다.")
             val event = MessageEvent(room, message, sender, isGroup, reply)
             currentEvent = event
-            if (changed) compiled?.exec(cx, activeScope)
 
             val messageEvent = makeEvent(cx, activeScope, event)
             listeners["message"]?.toList().orEmpty().forEach { callback ->
@@ -71,8 +84,11 @@ class StudioScriptRuntime(
                     .split(Regex("\\s+")).filter { it.isNotBlank() }
                 if (parts.isNotEmpty()) {
                     ScriptableObject.putProperty(messageEvent, "command", parts.first())
-                    ScriptableObject.putProperty(messageEvent, "args",
-                        cx.newArray(activeScope, parts.drop(1).map { it as Any? }.toTypedArray()))
+                    ScriptableObject.putProperty(
+                        messageEvent,
+                        "args",
+                        cx.newArray(activeScope, parts.drop(1).map { it as Any? }.toTypedArray())
+                    )
                     listeners["command"]?.toList().orEmpty().forEach { callback ->
                         callback.call(cx, activeScope, activeScope, arrayOf(messageEvent))
                     }
@@ -80,22 +96,34 @@ class StudioScriptRuntime(
             }
             DispatchResult(true, (clockNanos() - started) / 1_000_000.0)
         } catch (error: Exception) {
-            DispatchResult(false, (SystemClock.elapsedRealtimeNanos() - started) / 1_000_000.0,
-                error.message ?: error.javaClass.simpleName)
+            DispatchResult(
+                false,
+                (clockNanos() - started) / 1_000_000.0,
+                error.message ?: error.javaClass.simpleName
+            )
         } finally {
             currentEvent = null
             if (cx != null) RhinoContext.exit()
         }
     }
 
-    private fun installApi(cx: RhinoContext, target: Scriptable) {
+    private fun installApi(
+        cx: RhinoContext,
+        target: Scriptable,
+        registeredListeners: MutableMap<String, MutableList<org.mozilla.javascript.Function>>,
+        setPrefix: (String?) -> Unit
+    ) {
         val api = cx.newObject(target)
         ScriptableObject.putProperty(api, "on", fn(target) { args ->
             val type = args.firstOrNull()?.let { RhinoContext.toString(it) }?.lowercase().orEmpty()
             val callback = args.getOrNull(1)
-            if ((type == "message" || type == "command") && callback is org.mozilla.javascript.Function) {
-                val registered = listeners.getOrPut(type) { mutableListOf() }
-                if (registered.size < MAX_LISTENERS && registered.none { it === callback }) registered.add(callback)
+            if ((type == "message" || type == "command") &&
+                callback is org.mozilla.javascript.Function
+            ) {
+                val registered = registeredListeners.getOrPut(type) { mutableListOf() }
+                if (registered.size < MAX_LISTENERS && registered.none { it === callback }) {
+                    registered.add(callback)
+                }
             }
             Undefined.instance
         })
@@ -105,7 +133,7 @@ class StudioScriptRuntime(
             Undefined.instance
         })
         ScriptableObject.putProperty(api, "setCommandPrefix", fn(target) { args ->
-            commandPrefix = args.firstOrNull()?.let { RhinoContext.toString(it) }?.take(MAX_PREFIX_LENGTH)
+            setPrefix(args.firstOrNull()?.let { RhinoContext.toString(it) }?.take(MAX_PREFIX_LENGTH))
             Undefined.instance
         })
         ScriptableObject.putProperty(target, "Studio", api)
@@ -130,18 +158,34 @@ class StudioScriptRuntime(
 
     private fun fn(target: Scriptable, callback: (Array<out Any?>) -> Any?): BaseFunction =
         object : BaseFunction() {
-            init { parentScope = target; prototype = ScriptableObject.getFunctionPrototype(target) }
-            override fun call(cx: RhinoContext, scope: Scriptable, thisObj: Scriptable,
-                args: Array<out Any?>): Any? = callback(args)
+            init {
+                parentScope = target
+                prototype = ScriptableObject.getFunctionPrototype(target)
+            }
+
+            override fun call(
+                cx: RhinoContext,
+                scope: Scriptable,
+                thisObj: Scriptable,
+                args: Array<out Any?>
+            ): Any? = callback(args)
         }
 
-    private class DeadlineContextFactory(private val deadlineNanos: Long) : org.mozilla.javascript.ContextFactory() {
+    private class DeadlineContextFactory(
+        private val deadlineNanos: Long
+    ) : org.mozilla.javascript.ContextFactory() {
         override fun observeInstructionCount(cx: RhinoContext, instructionCount: Int) {
-            if (System.nanoTime() >= deadlineNanos) throw IllegalStateException("STUDIO 스크립트 실행 시간이 초과되었습니다.")
+            if (System.nanoTime() >= deadlineNanos) {
+                throw IllegalStateException("STUDIO 스크립트 실행 시간이 초과되었습니다.")
+            }
         }
     }
 
-    data class DispatchResult(val success: Boolean, val durationMillis: Double, val error: String? = null)
+    data class DispatchResult(
+        val success: Boolean,
+        val durationMillis: Double,
+        val error: String? = null
+    )
 
     private companion object {
         const val TAG = "STUDIO_SCRIPT"
