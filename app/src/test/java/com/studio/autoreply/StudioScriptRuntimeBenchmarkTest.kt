@@ -64,6 +64,10 @@ class StudioScriptRuntimeBenchmarkTest {
                 "target_met=$targetMet"
         )
         assertTrue("Benchmark should execute the requested sample count", samples.size == MEASURED_ITERATIONS)
+        assertTrue(
+            "Warm dispatch p95 exceeded \$TARGET_MILLIS ms: p95=\$p95 ms",
+            targetMet
+        )
     }
 
     private fun percentile(sorted: DoubleArray, fraction: Double): Double {
