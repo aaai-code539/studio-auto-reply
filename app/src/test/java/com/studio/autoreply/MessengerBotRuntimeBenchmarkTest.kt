@@ -5,18 +5,17 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * Warm-path benchmark for the actual MessengerBot-compatible Rhino dispatcher.
+ * Warm-path benchmark for the actual STUDIO event API Rhino dispatcher.
  * This measures dispatch + event construction + user callback, not Android
  * notification delivery or KakaoTalk network submission.
  */
 class MessengerBotRuntimeBenchmarkTest {
     @Test
     fun measureWarmMessageDispatchLatency() {
-        val runtime = MessengerBotCompatRuntime { System.nanoTime() }
+        val runtime = StudioScriptRuntime { System.nanoTime() }
         val replyCount = AtomicInteger(0)
         val script = """
-            var bot = BotManager.getCurrentBot();
-            bot.addListener(Event.MESSAGE, function(msg) {
+            Studio.on("message", function(msg) {
                 var total = 0;
                 for (var i = 0; i < 8; i++) {
                     total += i;
@@ -24,7 +23,7 @@ class MessengerBotRuntimeBenchmarkTest {
             });
         """.trimIndent()
 
-        fun dispatch(index: Int): MessengerBotCompatRuntime.DispatchResult =
+        fun dispatch(index: Int): StudioScriptRuntime.DispatchResult =
             runtime.dispatch(
                 id = "benchmark-script",
                 scriptSource = script,
