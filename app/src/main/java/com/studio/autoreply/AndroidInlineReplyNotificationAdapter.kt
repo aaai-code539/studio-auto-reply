@@ -31,9 +31,9 @@ internal class AndroidInlineReplyNotificationAdapter {
 
     fun parse(
         sbn: StatusBarNotification,
-        receivedAt: Long
+        _receivedAt: Long
     ): Event? {
-        if (sbn.packageName == STUDIO_PACKAGE) return null
+        if (sbn.packageName.startsWith(STUDIO_PACKAGE_PREFIX)) return null
 
         val notification = sbn.notification ?: return null
         if (notification.flags and Notification.FLAG_GROUP_SUMMARY != 0) return null
@@ -136,7 +136,7 @@ internal class AndroidInlineReplyNotificationAdapter {
     }
 
     private companion object {
-        const val STUDIO_PACKAGE = "com.studio.autoreply"
+        const val STUDIO_PACKAGE_PREFIX = "com.studio.autoreply"
         const val MAX_INCOMING_LENGTH = 2500
     }
 }
