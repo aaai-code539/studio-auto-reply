@@ -1,10 +1,5 @@
 package com.studio.autoreply
 
-import android.app.Notification
-import android.app.RemoteInput
-import android.content.Intent
-import android.os.Build
-import android.os.Bundle
 import android.os.SystemClock
 import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
@@ -25,6 +20,7 @@ class StudioNotificationListener : NotificationListenerService() {
     )
 
     private val scriptRuntime by lazy { StudioScriptRuntime() }
+    private val notificationAdapter = AndroidInlineReplyNotificationAdapter()
     private val schedulerLock = Any()
     private val conversationQueues = HashMap<String, ArrayDeque<PendingReply>>()
     private val activeConversations = HashSet<String>()
@@ -40,43 +36,26 @@ class StudioNotificationListener : NotificationListenerService() {
 
     override fun onNotificationPosted(sbn: StatusBarNotification) {
         val receivedAt = SystemClock.elapsedRealtime()
-        if (sbn.packageName != KAKAO_PACKAGE) return
         val automationMode = StudioPrefs.automationEnabled(this)
         val aiMode = StudioPrefs.autoReply(this) && StudioPrefs.dataTransferConsent(this)
         if (!automationMode && !aiMode) return
 
-        val notification = sbn.notification ?: return
-        if (notification.flags and Notification.FLAG_GROUP_SUMMARY != 0) return
-
-        val extras = notification.extras ?: return
-        val title = extras.getCharSequence(Notification.EXTRA_TITLE)?.toString()?.trim()
-            .orEmpty().ifBlank { "상대방" }
-        val message = extractText(extras).trim()
-        if (message.isBlank() || message.length > MAX_INCOMING_LENGTH) return
-
-        val action = findReplyAction(notification)
-        val remoteInput = action?.remoteInputs?.firstOrNull { it.allowFreeFormInput }
-        if (!automationMode && (action == null || remoteInput == null)) return
-
-        // The notification key + post time + text is already a bounded local
-        // identity. Avoid SHA-256, byte-array allocation and hex formatting here.
-        val dedupeKey = sbn.key + "|" + sbn.postTime + "|" + message
-        val eventId = sbn.key + ":" + sbn.postTime
-        val conversationKey = resolveConversationKey(sbn, extras, title)
-        val incoming = "상대 이름: $title\n메시지: $message"
+        val event = notificationAdapter.parse(sbn, receivedAt) ?: return
         val queuedAt = SystemClock.elapsedRealtime()
         val task = PendingReply(
-            eventId = eventId,
-            incoming = incoming,
-            message = message,
-            action = action,
-            remoteInput = remoteInput,
+            eventId = event.eventId,
+            incoming = event.incoming,
+            message = event.message,
+            action = event.action,
+            remoteInput = event.remoteInput,
             receivedAt = receivedAt,
             queuedAt = queuedAt,
-            room = extras.getCharSequence(Notification.EXTRA_CONVERSATION_TITLE)?.toString()?.trim().orEmpty().ifBlank { title },
-            sender = title,
-            isGroup = !extras.getCharSequence(Notification.EXTRA_CONVERSATION_TITLE)?.toString()?.trim().isNullOrBlank()
+            room = event.room,
+            sender = event.sender,
+            isGroup = event.isGroup
         )
+        val dedupeKey = event.dedupeKey
+        val conversationKey = event.conversationKey
 
         when (admissionGate.admit(dedupeKey, queuedAt) {
             enqueue(conversationKey, task)
@@ -205,7 +184,7 @@ class StudioNotificationListener : NotificationListenerService() {
                         throw IllegalStateException("한 메시지 이벤트에는 한 번만 답장할 수 있습니다.")
                     }
                     val sendStartedAt = SystemClock.elapsedRealtime()
-                    sendReply(replyAction, input, replyText.take(MAX_REPLY_LENGTH))
+                    notificationAdapter.sendReply(this, replyAction, input, replyText.take(MAX_REPLY_LENGTH))
                     sendSubmitMs = SystemClock.elapsedRealtime() - sendStartedAt
                 }
                 if (!result.success) throw IllegalStateException(result.error ?: "봇 스크립트 실행 실패")
@@ -236,7 +215,7 @@ class StudioNotificationListener : NotificationListenerService() {
 
             stage = "send_submit"
             val sendStartedAt = SystemClock.elapsedRealtime()
-            sendReply(replyAction, input, reply.take(MAX_REPLY_LENGTH))
+            notificationAdapter.sendReply(this, replyAction, input, reply.take(MAX_REPLY_LENGTH))
             val sendSubmitDuration = SystemClock.elapsedRealtime() - sendStartedAt
             val totalDuration = SystemClock.elapsedRealtime() - task.receivedAt
 
@@ -288,91 +267,6 @@ class StudioNotificationListener : NotificationListenerService() {
         return document
     }
 
-    private fun resolveConversationKey(
-        sbn: StatusBarNotification,
-        extras: Bundle,
-        title: String
-    ): String {
-        val shortcutId = if (Build.VERSION.SDK_INT >= 29) sbn.notification.shortcutId else null
-        val conversationTitle = extras.getCharSequence(Notification.EXTRA_CONVERSATION_TITLE)
-            ?.toString()?.trim().orEmpty()
-
-        val stableIdentity = when {
-            !shortcutId.isNullOrBlank() -> "shortcut:$shortcutId"
-            conversationTitle.isNotBlank() -> "conversation:$conversationTitle"
-            else -> "title:$title"
-        }
-        return "${sbn.packageName}|$stableIdentity"
-    }
-
-    private fun findReplyAction(notification: Notification): Notification.Action? {
-        val candidates = notification.actions ?: return null
-        var best: Notification.Action? = null
-        var bestScore = -1
-        for (action in candidates) {
-            val inputs = action.remoteInputs ?: continue
-            var acceptsFreeForm = false
-            for (input in inputs) {
-                if (input.allowFreeFormInput) {
-                    acceptsFreeForm = true
-                    break
-                }
-            }
-            if (!acceptsFreeForm) continue
-
-            val score = if (Build.VERSION.SDK_INT >= 28 &&
-                action.semanticAction == Notification.Action.SEMANTIC_ACTION_REPLY
-            ) {
-                2
-            } else if (action.title?.toString()?.contains("답장", ignoreCase = true) == true) {
-                1
-            } else {
-                0
-            }
-            if (score > bestScore) {
-                best = action
-                bestScore = score
-                if (score == 2) break
-            }
-        }
-        return best
-    }
-
-    private fun extractText(extras: Bundle): String {
-        val direct = extras.getCharSequence(Notification.EXTRA_BIG_TEXT)
-            ?: extras.getCharSequence(Notification.EXTRA_TEXT)
-        if (!direct.isNullOrBlank()) return direct.toString()
-
-        val lines = extras.getCharSequenceArray(Notification.EXTRA_TEXT_LINES)
-        if (!lines.isNullOrEmpty()) {
-            return lines.joinToString("\n") { it.toString() }
-        }
-
-        val messages = extras.getParcelableArray(Notification.EXTRA_MESSAGES)
-        if (!messages.isNullOrEmpty()) {
-            for (index in messages.indices.reversed()) {
-                val item = messages[index]
-                val messageBundle = item as? Bundle ?: continue
-                val value = messageBundle.getCharSequence("text")?.toString().orEmpty()
-                if (value.isNotBlank()) return value
-            }
-        }
-        return ""
-    }
-
-    private fun sendReply(
-        action: Notification.Action,
-        remoteInput: RemoteInput,
-        reply: String
-    ) {
-        val fillIn = Intent()
-        val results = Bundle().apply {
-            putCharSequence(remoteInput.resultKey, reply)
-        }
-        RemoteInput.addResultsToIntent(arrayOf(remoteInput), fillIn, results)
-        action.actionIntent.send(this, 0, fillIn)
-    }
-
     override fun onDestroy() {
         executor.shutdownNow()
         synchronized(schedulerLock) {
@@ -404,8 +298,6 @@ class StudioNotificationListener : NotificationListenerService() {
 
     companion object {
         private const val TAG = "STUDIO_PERF"
-        private const val KAKAO_PACKAGE = "com.kakao.talk"
-        private const val MAX_INCOMING_LENGTH = 2500
         private const val MAX_REPLY_LENGTH = 1200
         private const val DEDUPE_WINDOW_MS = 45_000L
         private const val RECENT_TTL_MS = 10 * 60_000L
