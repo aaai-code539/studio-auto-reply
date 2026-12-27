@@ -24,12 +24,12 @@ class StudioNotificationListener : NotificationListenerService() {
         ThreadPoolExecutor.AbortPolicy()
     )
 
-    private val botRuntime by lazy { StudioScriptRuntime() }
+    private val scriptRuntime by lazy { StudioScriptRuntime() }
     private val schedulerLock = Any()
     private val conversationQueues = HashMap<String, ArrayDeque<PendingReply>>()
     private val activeConversations = HashSet<String>()
     private val scriptCacheLock = Any()
-    @Volatile private var cachedBotScript: CachedBotScript? = null
+    @Volatile private var cachedAutomationScript: CachedAutomationScript? = null
     private var pendingCount = 0
 
     private val admissionGate = NotificationAdmissionGate(
@@ -41,9 +41,9 @@ class StudioNotificationListener : NotificationListenerService() {
     override fun onNotificationPosted(sbn: StatusBarNotification) {
         val receivedAt = SystemClock.elapsedRealtime()
         if (sbn.packageName != KAKAO_PACKAGE) return
-        val botMode = StudioPrefs.automationEnabled(this)
+        val automationMode = StudioPrefs.automationEnabled(this)
         val aiMode = StudioPrefs.autoReply(this) && StudioPrefs.dataTransferConsent(this)
-        if (!botMode && !aiMode) return
+        if (!automationMode && !aiMode) return
 
         val notification = sbn.notification ?: return
         if (notification.flags and Notification.FLAG_GROUP_SUMMARY != 0) return
@@ -56,7 +56,7 @@ class StudioNotificationListener : NotificationListenerService() {
 
         val action = findReplyAction(notification)
         val remoteInput = action?.remoteInputs?.firstOrNull { it.allowFreeFormInput }
-        if (!botMode && (action == null || remoteInput == null)) return
+        if (!automationMode && (action == null || remoteInput == null)) return
 
         // The notification key + post time + text is already a bounded local
         // identity. Avoid SHA-256, byte-array allocation and hex formatting here.
@@ -187,11 +187,11 @@ class StudioNotificationListener : NotificationListenerService() {
                 val scriptId = StudioPrefs.activeScriptId(this)
                     ?: throw IllegalStateException("활성 자동화 스크립트가 지정되지 않았습니다.")
                 val scriptLoadStartedAt = SystemClock.elapsedRealtime()
-                val document = loadBotScript(scriptId)
+                val document = loadAutomationScript(scriptId)
                 val scriptLoadMs = SystemClock.elapsedRealtime() - scriptLoadStartedAt
                 val replySubmitted = java.util.concurrent.atomic.AtomicBoolean(false)
                 var sendSubmitMs = 0L
-                val result = botRuntime.dispatch(
+                val result = scriptRuntime.dispatch(
                     id = document.id,
                     scriptSource = document.content,
                     room = task.room,
@@ -261,11 +261,11 @@ class StudioNotificationListener : NotificationListenerService() {
      * Reuses the active script source when its revision is unchanged.
      * Cache validation and repository writes share one lock, preventing stale cache hits.
      */
-    private fun loadBotScript(scriptId: String): ScriptDocument {
+    private fun loadAutomationScript(scriptId: String): ScriptDocument {
         val startedAt = SystemClock.elapsedRealtimeNanos()
         var cacheResult = "miss"
         val document = synchronized(scriptCacheLock) {
-            val cached = cachedBotScript?.takeIf { it.id == scriptId }
+            val cached = cachedAutomationScript?.takeIf { it.id == scriptId }
             val knownRevision = cached?.revision ?: -1L
             val snapshot = ScriptRepository(this)
                 .readJavaScriptSnapshotIfChanged(scriptId, knownRevision)
@@ -275,7 +275,7 @@ class StudioNotificationListener : NotificationListenerService() {
             if (snapshot.first == null && cached != null) {
                 cacheResult = "hit"
             } else if (snapshot.first != null) {
-                cachedBotScript = CachedBotScript(
+                cachedAutomationScript = CachedAutomationScript(
                     id = scriptId,
                     revision = snapshot.second,
                     document = currentDocument
@@ -383,7 +383,7 @@ class StudioNotificationListener : NotificationListenerService() {
         super.onDestroy()
     }
 
-    private data class CachedBotScript(
+    private data class CachedAutomationScript(
         val id: String,
         val revision: Long,
         val document: ScriptDocument
