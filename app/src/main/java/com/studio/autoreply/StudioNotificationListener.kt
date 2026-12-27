@@ -1,5 +1,7 @@
 package com.studio.autoreply
 
+import android.app.Notification
+import android.app.RemoteInput
 import android.os.SystemClock
 import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
@@ -54,6 +56,7 @@ class StudioNotificationListener : NotificationListenerService() {
             sender = event.sender,
             isGroup = event.isGroup
         )
+        val eventId = event.eventId
         val dedupeKey = event.dedupeKey
         val conversationKey = event.conversationKey
 
