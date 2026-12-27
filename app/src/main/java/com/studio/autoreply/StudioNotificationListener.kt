@@ -185,7 +185,7 @@ class StudioNotificationListener : NotificationListenerService() {
             if (StudioPrefs.automationEnabled(this)) {
                 stage = "bot_script"
                 val scriptId = StudioPrefs.activeScriptId(this)
-                    ?: throw IllegalStateException("활성 MessengerBot 스크립트가 지정되지 않았습니다.")
+                    ?: throw IllegalStateException("활성 자동화 스크립트가 지정되지 않았습니다.")
                 val scriptLoadStartedAt = SystemClock.elapsedRealtime()
                 val document = loadBotScript(scriptId)
                 val scriptLoadMs = SystemClock.elapsedRealtime() - scriptLoadStartedAt
