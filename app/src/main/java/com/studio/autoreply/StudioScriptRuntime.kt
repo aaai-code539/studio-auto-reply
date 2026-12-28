@@ -18,7 +18,8 @@ class StudioScriptRuntime(
         val content: String,
         val sender: String,
         val isGroup: Boolean,
-        val reply: (String) -> Unit
+        val reply: (String) -> Unit,
+        var active: Boolean = true
     )
 
     private var scriptId: String? = null
@@ -26,7 +27,6 @@ class StudioScriptRuntime(
     private var scope: Scriptable? = null
     private var compiled: Script? = null
     private val listeners = LinkedHashMap<String, MutableList<org.mozilla.javascript.Function>>()
-    private var currentEvent: MessageEvent? = null
     private var commandPrefix: String? = null
     private val dispatchLock = Any()
 
@@ -45,6 +45,7 @@ class StudioScriptRuntime(
         sender: String, isGroup: Boolean, reply: (String) -> Unit, started: Long
     ): DispatchResult {
         var cx: RhinoContext? = null
+        var activeEvent: MessageEvent? = null
         return try {
             val deadline = System.nanoTime() + MAX_EXECUTION_MS * 1_000_000L
             cx = DeadlineContextFactory(deadline).enterContext()
@@ -80,7 +81,7 @@ class StudioScriptRuntime(
 
             val activeScope = scope ?: error("스크립트 실행 영역을 초기화하지 못했습니다.")
             val event = MessageEvent(room, message, sender, isGroup, reply)
-            currentEvent = event
+            activeEvent = event
 
             val messageEvent = makeEvent(cx, activeScope, event)
             listeners["message"]?.toList().orEmpty().forEach { callback ->
@@ -111,7 +112,7 @@ class StudioScriptRuntime(
                 error.message ?: error.javaClass.simpleName
             )
         } finally {
-            currentEvent = null
+            activeEvent?.active = false
             if (cx != null) RhinoContext.exit()
         }
     }
@@ -157,8 +158,8 @@ class StudioScriptRuntime(
         ScriptableObject.putProperty(value, "reply", fn(target) { args ->
             val text = args.firstOrNull()?.let { RhinoContext.toString(it) }.orEmpty()
             if (text.isNotBlank()) {
-                val active = currentEvent ?: error("이벤트 처리 중에만 답장할 수 있습니다.")
-                active.reply(text.take(MAX_REPLY_LENGTH))
+                check(event.active) { "이벤트 처리가 끝나 더 이상 답장할 수 없습니다." }
+                event.reply(text.take(MAX_REPLY_LENGTH))
             }
             Undefined.instance
         })
