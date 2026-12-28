@@ -131,15 +131,28 @@ class DirectAiChatPanel(context: Context) {
         }
     }
 
-    private fun hasDirectConsent(): Boolean =
-        appContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-            .getBoolean(KEY_DIRECT_AI_CONSENT, false)
+    private fun hasDirectConsent(): Boolean {
+        val preferences = appContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        return preferences.getBoolean(KEY_DIRECT_AI_CONSENT, false) &&
+            preferences.getString(KEY_APPROVED_ENDPOINT, null) == configuredEndpoint()
+    }
 
     private fun saveDirectConsent() {
         appContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
             .edit()
             .putBoolean(KEY_DIRECT_AI_CONSENT, true)
+            .putString(KEY_APPROVED_ENDPOINT, configuredEndpoint())
             .apply()
+    }
+
+    private fun configuredEndpoint(): String {
+        val provider = StudioPrefs.get(appContext, "provider", "Groq")
+        val fallback = if (provider == "NVIDIA") {
+            "https://integrate.api.nvidia.com/v1/chat/completions"
+        } else {
+            "https://api.groq.com/openai/v1/chat/completions"
+        }
+        return StudioPrefs.get(appContext, "endpoint", fallback).trim()
     }
 
     fun shutdown() {
@@ -154,6 +167,7 @@ class DirectAiChatPanel(context: Context) {
     companion object {
         private const val PREFS = "studio_settings"
         private const val KEY_DIRECT_AI_CONSENT = "direct_ai_consent"
+        private const val KEY_APPROVED_ENDPOINT = "direct_ai_consent_endpoint"
         private const val MAX_QUESTION_LENGTH = 4_000
         private const val BACKGROUND_COLOR = 0xFF0B1220.toInt()
         private const val CARD_COLOR = 0xFF1A2638.toInt()
