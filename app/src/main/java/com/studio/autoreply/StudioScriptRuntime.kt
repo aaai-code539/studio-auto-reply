@@ -28,13 +28,22 @@ class StudioScriptRuntime(
     private val listeners = LinkedHashMap<String, MutableList<org.mozilla.javascript.Function>>()
     private var currentEvent: MessageEvent? = null
     private var commandPrefix: String? = null
+    private val dispatchLock = Any()
 
-    @Synchronized
     fun dispatch(
         id: String, scriptSource: String, room: String, message: String,
         sender: String, isGroup: Boolean, reply: (String) -> Unit
     ): DispatchResult {
         val started = clockNanos()
+        return synchronized(dispatchLock) {
+            dispatchLocked(id, scriptSource, room, message, sender, isGroup, reply, started)
+        }
+    }
+
+    private fun dispatchLocked(
+        id: String, scriptSource: String, room: String, message: String,
+        sender: String, isGroup: Boolean, reply: (String) -> Unit, started: Long
+    ): DispatchResult {
         var cx: RhinoContext? = null
         return try {
             val deadline = System.nanoTime() + MAX_EXECUTION_MS * 1_000_000L
