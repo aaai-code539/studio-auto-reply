@@ -71,7 +71,6 @@ class MainActivity : Activity() {
     private val pages = LinkedHashMap<Int, View>()
     private var selectedPage = 0
     private val benchmarkExecutor = Executors.newSingleThreadExecutor()
-    private var directAiChatPanel: DirectAiChatPanel? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -248,11 +247,6 @@ class MainActivity : Activity() {
         val content = pageContent()
         content.addView(section("워크스페이스"))
         content.addView(bodyText("다양한 자동화 프로그램과 스크립트 프로젝트를 개발하는 STUDIO 작업공간입니다."))
-
-        content.addView(section("AI 직접 질문"))
-        content.addView(bodyText("상대방의 메시지를 기다리지 않고 여기서 직접 질문할 수 있습니다. 답변은 STUDIO 안에 표시되며 채팅방으로 전송되지 않습니다."))
-        directAiChatPanel = DirectAiChatPanel(this)
-        content.addView(directAiChatPanel!!.view)
 
         content.addView(section("실행 상태"))
         status = bodyText("")
@@ -1446,7 +1440,6 @@ Studio.log("스크립트가 시작되었습니다.");
         (value * resources.displayMetrics.density + 0.5f).toInt()
 
     override fun onDestroy() {
-        directAiChatPanel?.shutdown()
         if (::scriptExecutionManager.isInitialized) scriptExecutionManager.shutdown()
         benchmarkExecutor.shutdownNow()
         super.onDestroy()
