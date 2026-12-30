@@ -13,7 +13,7 @@ A separate Node.js API service for STUDIO Nexus-99 and Studio Code-X. It is isol
 1. Copy `.env.example` to `.env` in this directory.
 2. Set `STUDIO_API_TOKEN` to a long random secret.
 3. Set `GROQ_API_KEY` for Nexus-99.
-4. Optionally set `OPENROUTER_API_KEY` and a real `OPENROUTER_MODEL` available to the account. Code-X requires this pair to use its preferred route; Groq is the configured fallback.
+4. Set `OPENROUTER_API_KEY` and `OPENROUTER_MODEL` for Code-X. Set `OPENROUTER_FALLBACK_MODEL=openrouter/free` for Nexus-99; this keeps the Nexus fallback independent from Code-X's primary model.
 5. Export those variables in the shell or load them with your deployment's secret manager. The server does not read `.env` files automatically.
 
 Run:
@@ -46,10 +46,10 @@ Supported aliases:
 
 | Alias | Primary | Fallback |
 |---|---|---|
-| `studio-nexus-99` | Groq | OpenRouter |
-| `studio-code-x` | OpenRouter | Groq |
+| `studio-nexus-99` | Groq | OpenRouter (`OPENROUTER_FALLBACK_MODEL`) |
+| `studio-code-x` | OpenRouter (`OPENROUTER_MODEL`) | Groq |
 
-Code-X uses the exact `OPENROUTER_MODEL` configured by the operator; no provider model ID is guessed. Both routes use only configured providers. Fallback occurs only for network/time-out failures and transient HTTP statuses (408, 409, 425, 429, 5xx). Authentication and validation failures are not retried.
+Code-X uses the exact `OPENROUTER_MODEL` configured by the operator; no provider model ID is guessed. Nexus-99 uses `OPENROUTER_FALLBACK_MODEL`, which may be set to OpenRouter's `openrouter/free` router. That router selects from currently available compatible free models, but free endpoints still have availability and rate limits and may return HTTP 429. Agent requests use JSON object mode; Groq GPT-OSS additionally uses hidden reasoning output and the supported `max_completion_tokens` parameter. Fallback occurs only for network/time-out failures and transient HTTP statuses (408, 409, 425, 429, 5xx). Authentication and validation failures are not retried.
 
 ## Operational safeguards
 
@@ -60,7 +60,7 @@ Code-X uses the exact `OPENROUTER_MODEL` configured by the operator; no provider
 - Usage is passed through only when the provider reports it. A missing usage field is not estimated or fabricated.
 - The in-memory rate limiter is per process; use a shared store or gateway-level rate limiter before running multiple replicas.
 - Configure CORS only for known browser origins. Native Android clients do not require CORS.
-- This first milestone is a model gateway, not yet an autonomous tool-using agent or sandbox. Tool execution must be added separately with explicit allowlists, isolation, and resource limits.
+- Nexus-99 agent mode has a bounded orchestration loop with an allowlisted calculator and static code-pattern checks. It does not execute arbitrary code, run a shell, or provide an isolated code sandbox.
 
 ## Current integration boundary
 
