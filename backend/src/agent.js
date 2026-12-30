@@ -111,15 +111,25 @@ function buildAgentConversation(messages) {
   return conversation;
 }
 
-async function runAgent({ messages, complete, maxSteps = MAX_AGENT_STEPS }) {
+async function runAgent({ messages, complete, requiredTools = [], maxSteps = MAX_AGENT_STEPS }) {
   if (!Array.isArray(messages) || typeof complete !== "function") {
     throw new TypeError("runAgent requires messages and a complete function.");
   }
   if (!Number.isInteger(maxSteps) || maxSteps < 1 || maxSteps > MAX_AGENT_STEPS) {
     throw new RangeError("maxSteps must be between 1 and 5.");
   }
+  const allowedTools = new Set(["calculator", "code_analysis"]);
+  if (!Array.isArray(requiredTools) || requiredTools.length > allowedTools.size ||
+      requiredTools.some((tool) => !allowedTools.has(tool)) ||
+      new Set(requiredTools).size !== requiredTools.length) {
+    throw new TypeError("requiredTools must contain unique allowlisted tool names.");
+  }
 
   const conversation = buildAgentConversation(messages);
+  if (requiredTools.length > 0) {
+    conversation[0].content += "\\n\\nREQUIRED TOOLS: You must successfully call each of these tools before returning final: " +
+      requiredTools.join(", ") + ". A final response before all required tools have been called is invalid.";
+  }
   const toolTrace = [];
   const usageTotals = { prompt_tokens: 0, completion_tokens: 0, total_tokens: 0 };
   let allUsageReported = true;
@@ -137,6 +147,20 @@ async function runAgent({ messages, complete, maxSteps = MAX_AGENT_STEPS }) {
 
     if (hasExactKeys(instruction, ["final"]) &&
         typeof instruction.final === "string" && instruction.final.trim()) {
+      const missingTools = requiredTools.filter(
+        (tool) => !toolTrace.some((call) => call.tool === tool)
+      );
+      if (missingTools.length > 0) {
+        conversation.push(
+          { role: "assistant", content: result.content },
+          {
+            role: "user",
+            content: "Your final response was premature. Call these required tools now: " +
+              missingTools.join(", ") + ". Do not return final until they have all been called."
+          }
+        );
+        continue;
+      }
       return {
         ...result,
         usage: allUsageReported ? usageTotals : null,
