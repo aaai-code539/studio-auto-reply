@@ -30,6 +30,7 @@ function loadConfig(env = process.env) {
     groqModel: env.GROQ_MODEL || "openai/gpt-oss-120b",
     openRouterApiKey: env.OPENROUTER_API_KEY || "",
     openRouterModel: env.OPENROUTER_MODEL || "",
+    openRouterFallbackModel: env.OPENROUTER_FALLBACK_MODEL || "",
     corsOrigins: Object.freeze(corsOrigins),
     requestTimeoutMs: readPositiveInteger(env, "REQUEST_TIMEOUT_MS", DEFAULTS.requestTimeoutMs),
     maxRequestBytes: readPositiveInteger(env, "MAX_REQUEST_BYTES", DEFAULTS.maxRequestBytes),
