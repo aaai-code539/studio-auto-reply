@@ -128,7 +128,7 @@ function executeJavaScript(code) {
       if (stderr.length + chunk.length > MAX_OUTPUT_CHARS) {
         stderr += chunk.slice(0, Math.max(0, MAX_OUTPUT_CHARS - stderr.length));
         outputExceeded = true;
-        stop().catch(() => {});
+        stop();
         return;
       }
       stderr += chunk;
