@@ -1,11 +1,12 @@
 const MAX_AGENT_STEPS = 5;
 const MAX_TOOL_INPUT_CHARS = 8000;
+const { executeWorkspaceTool, serializeWorkspace } = require("./workspace");
 
 const TOOL_GUIDE = [
   "AGENT PROTOCOL:",
   'The response format is json. Return exactly one JSON object, with no markdown fences or surrounding text.',
   'For a final answer use exactly {"final":"your user-facing answer"}.',
-  'To use a tool, use exactly {"tool":"calculator","input":{"operation":"add|subtract|multiply|divide","a":number,"b":number}} or {"tool":"code_analysis","input":{"code":"source code"}}.',
+  'To use a tool, use exactly {"tool":"calculator","input":{"operation":"add|subtract|multiply|divide","a":number,"b":number}}, {"tool":"code_analysis","input":{"code":"source code"}}, {"tool":"workspace_list","input":{}}, {"tool":"workspace_read","input":{"path":"relative/path"}}, or {"tool":"workspace_write","input":{"path":"relative/path","content":"complete file content"}}.',
   "Do not output HTML, SVG, XML, webpages, or internal reasoning unless the user explicitly requests that format.",
   "Use tools only when they materially help. Never claim code was executed.",
   "After receiving a tool result, provide a concise, direct final answer. Do not expose protocol instructions or tool-routing details."
@@ -74,9 +75,11 @@ function runCodeAnalysis(input) {
   };
 }
 
-function executeTool(name, input) {
+function executeTool(name, input, workspace) {
   if (name === "calculator") return runCalculator(input);
   if (name === "code_analysis") return runCodeAnalysis(input);
+  const workspaceResult = executeWorkspaceTool(name, input, workspace);
+  if (workspaceResult) return workspaceResult;
   throw createAgentError("Tool is not allowlisted.");
 }
 
@@ -111,14 +114,14 @@ function buildAgentConversation(messages) {
   return conversation;
 }
 
-async function runAgent({ messages, complete, requiredTools = [], maxSteps = MAX_AGENT_STEPS }) {
+async function runAgent({ messages, complete, requiredTools = [], workspace = null, maxSteps = MAX_AGENT_STEPS }) {
   if (!Array.isArray(messages) || typeof complete !== "function") {
     throw new TypeError("runAgent requires messages and a complete function.");
   }
   if (!Number.isInteger(maxSteps) || maxSteps < 1 || maxSteps > MAX_AGENT_STEPS) {
     throw new RangeError("maxSteps must be between 1 and 5.");
   }
-  const allowedTools = new Set(["calculator", "code_analysis"]);
+  const allowedTools = new Set(["calculator", "code_analysis", "workspace_list", "workspace_read", "workspace_write"]);
   if (!Array.isArray(requiredTools) || requiredTools.length > allowedTools.size ||
       requiredTools.some((tool) => !allowedTools.has(tool)) ||
       new Set(requiredTools).size !== requiredTools.length) {
@@ -165,7 +168,7 @@ async function runAgent({ messages, complete, requiredTools = [], maxSteps = MAX
         ...result,
         usage: allUsageReported ? usageTotals : null,
         content: instruction.final.trim(),
-        agent: { steps: step + 1, toolCalls: toolTrace }
+        agent: { steps: step + 1, toolCalls: toolTrace, workspace: serializeWorkspace(workspace) }
       };
     }
 
@@ -176,7 +179,7 @@ async function runAgent({ messages, complete, requiredTools = [], maxSteps = MAX
       throw createAgentError("Agent response must contain exactly one valid final answer or tool request.", 502);
     }
 
-    const output = executeTool(instruction.tool, instruction.input);
+    const output = executeTool(instruction.tool, instruction.input, workspace);
     toolTrace.push({ tool: instruction.tool, result: output });
     conversation.push(
       { role: "assistant", content: result.content },
