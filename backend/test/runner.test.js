@@ -65,3 +65,37 @@ test("runner maps upstream HTTP failures without exposing response bodies", asyn
   });
   await assert.rejects(execute({ language: "javascript", code: "1" }), /rejected the request/);
 });
+
+
+test("runner forwards bounded workspace test payloads", async () => {
+  let body;
+  const execute = createCodeRunner({
+    url: "https://runner.example",
+    token: "test-token",
+    fetchImpl: async (_url, options) => {
+      body = JSON.parse(options.body);
+      return response(200, JSON.stringify({
+        stdout: "pass 1", stderr: "", exitCode: 0, timedOut: false, durationMs: 20
+      }));
+    }
+  });
+  const result = await execute({
+    language: "javascript",
+    files: { "test/math.test.js": "console.log('ok')" },
+    entrypoint: "test/math.test.js",
+    mode: "test"
+  });
+  assert.equal(body.entrypoint, "test/math.test.js");
+  assert.equal(body.mode, "test");
+  assert.equal(result.exitCode, 0);
+});
+
+test("runner rejects workspace path traversal", async () => {
+  const execute = createCodeRunner({ url: "https://runner.example", token: "x" });
+  await assert.rejects(execute({
+    language: "javascript",
+    files: { "../escape.js": "1" },
+    entrypoint: "../escape.js",
+    mode: "script"
+  }), /invalid path or file/);
+});
