@@ -95,7 +95,7 @@ function executeJavaScript(code, workspaceInput = null) {
     const args = [
       "run", "--rm", "--pull=never", "--name", name,
       "--network", "none",
-      "--memory", "128m", "--memory-swap", "128m",
+      "--memory", "256m", "--memory-swap", "256m",
       "--cpus", "0.5", "--pids-limit", "32",
       "--read-only", "--cap-drop", "ALL",
       "--security-opt", "no-new-privileges",
