@@ -7,6 +7,9 @@ const PORT = Number(process.env.PORT || 8788);
 const RUNNER_TOKEN = process.env.CODE_RUNNER_TOKEN || "";
 const MAX_BODY_BYTES = 1100000;
 const MAX_CODE_CHARS = 20000;
+const MAX_WORKSPACE_FILES = 30;
+const MAX_WORKSPACE_FILE_CHARS = 50000;
+const MAX_WORKSPACE_TOTAL_CHARS = 300000;
 const MAX_OUTPUT_CHARS = 16000;
 const EXECUTION_TIMEOUT_MS = 7000;
 const MAX_CONCURRENT_JOBS = 2;
@@ -211,20 +214,20 @@ async function handle(request, response) {
       result = await executeJavaScript(body.code);
     } else if (keys === "entrypoint,files,language,mode" &&
         body.files && typeof body.files === "object" && !Array.isArray(body.files) &&
-        Object.keys(body.files).length >= 1 && Object.keys(body.files).length <= 30 &&
+        Object.keys(body.files).length >= 1 && Object.keys(body.files).length <= MAX_WORKSPACE_FILES &&
         typeof body.entrypoint === "string" && ["script", "test"].includes(body.mode)) {
       let totalChars = 0;
       let validFiles = true;
       for (const [filePath, content] of Object.entries(body.files)) {
         if (!filePath || filePath.length > 240 || filePath.startsWith("/") ||
             filePath.includes("\\") || filePath.includes("\0") || filePath.split("/").some((part) => !part || part === "." || part === "..") ||
-            typeof content !== "string" || content.length > 50000) {
+            typeof content !== "string" || content.length > MAX_WORKSPACE_FILE_CHARS) {
           validFiles = false;
           break;
         }
         totalChars += content.length;
       }
-      if (!validFiles || totalChars > 300000 ||
+      if (!validFiles || totalChars > MAX_WORKSPACE_TOTAL_CHARS ||
           !Object.prototype.hasOwnProperty.call(body.files, body.entrypoint)) {
         sendJson(response, 400, { error: "Workspace exceeds its limits or contains an invalid entrypoint." });
         return;
