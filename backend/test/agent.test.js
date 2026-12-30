@@ -26,6 +26,7 @@ test("agent instructions are merged into the leading system message", async () =
   assert.equal(captured[0].role, "system");
   assert.match(captured[0].content, /Studio system prompt/);
   assert.match(captured[0].content, /AGENT PROTOCOL/);
+  assert.match(captured[0].content, /json/);
   assert.equal(captured.some((message, index) => index > 0 && message.role === "system"), false);
 });
 
