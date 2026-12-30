@@ -35,6 +35,12 @@ function getClientKey(request) {
 
 function checkRateLimit(key, now = Date.now()) {
   const windowMs = 60_000;
+  if (rateBuckets.size >= 10000 && !rateBuckets.has(key)) {
+    for (const [bucketKey, bucket] of rateBuckets) {
+      if (now - bucket.startedAt >= windowMs) rateBuckets.delete(bucketKey);
+    }
+    if (rateBuckets.size >= 10000) return false;
+  }
   const existing = rateBuckets.get(key);
   if (!existing || now - existing.startedAt >= windowMs) {
     rateBuckets.set(key, { startedAt: now, count: 1 });
@@ -45,6 +51,13 @@ function checkRateLimit(key, now = Date.now()) {
 }
 
 async function readJson(request) {
+  const contentType = request.headers["content-type"] || "";
+  if (!contentType.toLowerCase().startsWith("application/json")) {
+    const error = new Error("Content-Type must be application/json.");
+    error.statusCode = 415;
+    throw error;
+  }
+
   const declaredLength = Number(request.headers["content-length"] || 0);
   if (declaredLength > config.maxRequestBytes) {
     const error = new Error("Request body is too large.");
