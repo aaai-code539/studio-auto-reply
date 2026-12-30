@@ -150,7 +150,7 @@ function validatePayload(body) {
   const model = typeof body.model === "string" ? body.model : "";
   const agent = body.agent === true;
   const requiredTools = body.required_tools === undefined ? [] : body.required_tools;
-  const allowedRequiredTools = new Set(["calculator", "code_analysis", "workspace_list", "workspace_read", "workspace_write", "code_execute"]);
+  const allowedRequiredTools = new Set(["calculator", "code_analysis", "workspace_list", "workspace_read", "workspace_write", "code_execute", "workspace_execute"]);
   if (!Array.isArray(requiredTools) || requiredTools.length > 2 ||
       requiredTools.some((tool) => typeof tool !== "string" || !allowedRequiredTools.has(tool)) ||
       new Set(requiredTools).size !== requiredTools.length) {
@@ -239,7 +239,7 @@ async function handleRequest(request, response) {
     applySystemPrompt(body);
 
     const providers = buildProviderOrder(route, config);
-    const workspaceTools = ["workspace_list", "workspace_read", "workspace_write"];
+    const workspaceTools = ["workspace_list", "workspace_read", "workspace_write", "workspace_execute"];
     if (body.required_tools.includes("code_execute") && route !== "code") {
       const error = new Error("Code execution is available only with Studio Code-X.");
       error.statusCode = 400;
