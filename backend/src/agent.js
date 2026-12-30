@@ -3,7 +3,7 @@ const MAX_TOOL_INPUT_CHARS = 8000;
 
 const TOOL_GUIDE = [
   "AGENT PROTOCOL:",
-  'Return exactly one JSON object, with no markdown fences or surrounding text.',
+  'The response format is json. Return exactly one JSON object, with no markdown fences or surrounding text.',
   'For a final answer use exactly {"final":"your user-facing answer"}.',
   'To use a tool, use exactly {"tool":"calculator","input":{"operation":"add|subtract|multiply|divide","a":number,"b":number}} or {"tool":"code_analysis","input":{"code":"source code"}}.',
   "Do not output HTML, SVG, XML, webpages, or internal reasoning unless the user explicitly requests that format.",
