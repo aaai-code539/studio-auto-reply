@@ -5,6 +5,7 @@ const { resolveRoute, buildProviderOrder } = require("./routing");
 const { completeWithFallback } = require("./providers");
 const { runAgent } = require("./agent");
 const { SYSTEM_PROMPTS } = require("./prompts");
+const { createWorkspace } = require("./workspace");
 
 const config = loadConfig();
 function applySystemPrompt(payload) {
@@ -143,7 +144,7 @@ function validatePayload(body) {
   const model = typeof body.model === "string" ? body.model : "";
   const agent = body.agent === true;
   const requiredTools = body.required_tools === undefined ? [] : body.required_tools;
-  const allowedRequiredTools = new Set(["calculator", "code_analysis"]);
+  const allowedRequiredTools = new Set(["calculator", "code_analysis", "workspace_list", "workspace_read", "workspace_write"]);
   if (!Array.isArray(requiredTools) || requiredTools.length > 2 ||
       requiredTools.some((tool) => typeof tool !== "string" || !allowedRequiredTools.has(tool)) ||
       new Set(requiredTools).size !== requiredTools.length) {
@@ -160,6 +161,7 @@ function validatePayload(body) {
     model,
     messages,
     required_tools: requiredTools,
+    workspace: body.workspace === undefined ? null : body.workspace,
     temperature: Number.isFinite(body.temperature) ? Math.min(2, Math.max(0, body.temperature)) : 0.7,
     max_tokens: Number.isSafeInteger(body.max_tokens)
       ? Math.min(4096, Math.max(1, body.max_tokens))
@@ -231,8 +233,8 @@ async function handleRequest(request, response) {
     applySystemPrompt(body);
 
     const providers = buildProviderOrder(route, config);
-    if (body.agent && route !== "nexus") {
-      const error = new Error("Agent mode is currently available only for Studio Nexus-99.");
+    if (body.agent && body.workspace !== null && route !== "code") {
+      const error = new Error("Workspace mode is currently available only for Studio Code-X.");
       error.statusCode = 400;
       throw error;
     }
@@ -240,6 +242,7 @@ async function handleRequest(request, response) {
       ? await runAgent({
           messages: body.messages,
           requiredTools: body.required_tools,
+          workspace: body.workspace === null ? null : createWorkspace(body.workspace),
           complete: (messages) => completeWithFallback(
             providers,
             { ...body, messages },
