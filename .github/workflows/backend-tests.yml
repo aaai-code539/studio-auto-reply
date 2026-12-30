@@ -5,6 +5,7 @@ on:
     branches: [main, "feature/**"]
     paths:
       - "backend/**"
+      - "runner/**"
       - ".github/workflows/backend-tests.yml"
   pull_request:
     paths:
@@ -26,3 +27,4 @@ jobs:
         with:
           node-version: 22
       - run: npm test
+      - run: node --check ../runner/server.js
