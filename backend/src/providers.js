@@ -12,6 +12,32 @@ function sanitizeDiagnostic(value, maxLength = 160) {
   return normalized.slice(0, maxLength);
 }
 
+function extractTextContent(content) {
+  if (typeof content === "string") return content;
+  if (!Array.isArray(content)) return "";
+
+  return content
+    .filter((part) => part && typeof part === "object" &&
+      part.type === "text" && typeof part.text === "string")
+    .map((part) => part.text)
+    .join("");
+}
+
+function describeEmptyResponse(choice, message) {
+  const content = message?.content;
+  const safeFields = ["role", "content", "refusal", "reasoning", "tool_calls"];
+  return {
+    finishReason: sanitizeDiagnostic(choice?.finish_reason, 80),
+    contentType: Array.isArray(content) ? "array" : content === null ? "null" : typeof content,
+    messageFields: message && typeof message === "object"
+      ? Object.keys(message).filter((field) => safeFields.includes(field))
+      : [],
+    reasoningPresent: typeof message?.reasoning === "string" && message.reasoning.length > 0,
+    toolCallCount: Array.isArray(message?.tool_calls) ? message.tool_calls.length : 0,
+    refusalPresent: typeof message?.refusal === "string" && message.refusal.length > 0
+  };
+}
+
 function redactProviderMessage(message, provider, payload) {
   let safeMessage = message;
   const sensitiveValues = [
@@ -117,11 +143,17 @@ async function requestProvider(provider, payload, timeoutMs) {
       throw error;
     }
 
-    const content = data?.choices?.[0]?.message?.content;
-    if (typeof content !== "string" || content.trim() === "") {
+    const choice = data?.choices?.[0];
+    const message = choice?.message;
+    const content = extractTextContent(message?.content);
+    if (content.trim() === "") {
       const error = new Error("Provider returned an empty assistant message.");
-      error.retryable = false;
+      error.retryable = true;
       error.statusCode = 502;
+      error.provider = provider.name;
+      error.providerModel = provider.model;
+      error.providerStatus = response.status;
+      error.providerResponse = describeEmptyResponse(choice, message);
       throw error;
     }
 
@@ -130,7 +162,7 @@ async function requestProvider(provider, payload, timeoutMs) {
       usage: data.usage && typeof data.usage === "object" ? data.usage : null,
       provider: provider.name,
       providerModel: provider.model,
-      finishReason: data.choices[0].finish_reason || null
+      finishReason: choice.finish_reason || null
     };
   } catch (error) {
     if (error.name === "AbortError") {
