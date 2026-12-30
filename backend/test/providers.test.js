@@ -162,3 +162,77 @@ test("empty assistant response records only safe response-shape metadata", async
     false
   );
 });
+
+
+test("agent requests use JSON mode and hide GPT-OSS reasoning", async (t) => {
+  let sentBody;
+  t.mock.method(globalThis, "fetch", async (_url, options) => {
+    sentBody = JSON.parse(options.body);
+    return new Response(JSON.stringify({
+      choices: [{
+        message: {
+          role: "assistant",
+          content: JSON.stringify({ final: "42" })
+        },
+        finish_reason: "stop"
+      }],
+      usage: { prompt_tokens: 9, completion_tokens: 2, total_tokens: 11 }
+    }), {
+      status: 200,
+      headers: { "content-type": "application/json" }
+    });
+  });
+
+  await completeWithFallback([{
+    name: "groq",
+    model: "openai/gpt-oss-120b",
+    endpoint: "https://provider.example/v1/chat/completions",
+    apiKey: "groq-secret"
+  }], {
+    agent: true,
+    max_tokens: 2048,
+    messages: [{ role: "user", content: "Calculate 6 times 7." }]
+  }, 1000);
+
+  assert.deepEqual(sentBody.response_format, { type: "json_object" });
+  assert.equal(sentBody.reasoning_format, "hidden");
+  assert.equal(sentBody.reasoning_effort, "medium");
+  assert.equal(sentBody.max_completion_tokens, 2048);
+  assert.equal(Object.hasOwn(sentBody, "max_tokens"), false);
+  assert.equal(Object.hasOwn(sentBody, "agent"), false);
+});
+
+test("agent OpenRouter fallback requests JSON without Groq-only parameters", async (t) => {
+  let sentBody;
+  t.mock.method(globalThis, "fetch", async (_url, options) => {
+    sentBody = JSON.parse(options.body);
+    return new Response(JSON.stringify({
+      choices: [{
+        message: {
+          role: "assistant",
+          content: JSON.stringify({ final: "42" })
+        },
+        finish_reason: "stop"
+      }]
+    }), {
+      status: 200,
+      headers: { "content-type": "application/json" }
+    });
+  });
+
+  await completeWithFallback([{
+    name: "openrouter",
+    model: "openrouter/free",
+    endpoint: "https://fallback.example/v1/chat/completions",
+    apiKey: "router-secret"
+  }], {
+    agent: true,
+    max_tokens: 4096,
+    messages: [{ role: "user", content: "Calculate 6 times 7." }]
+  }, 1000);
+
+  assert.deepEqual(sentBody.response_format, { type: "json_object" });
+  assert.equal(Object.hasOwn(sentBody, "reasoning_format"), false);
+  assert.equal(Object.hasOwn(sentBody, "reasoning_effort"), false);
+  assert.equal(sentBody.model, "openrouter/free");
+});
