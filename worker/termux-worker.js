@@ -68,11 +68,12 @@ async function executeJob(payload) {
         child.kill("SIGKILL");
       }, EXECUTION_TIMEOUT_MS);
 
-      function collect(target, chunk) {
+      function collect(stream, chunk) {
+        const target = stream === "stdout" ? stdout : stderr;
         const remaining = MAX_OUTPUT_CHARS - target.length;
         const text = chunk.toString("utf8");
         const next = target + text.slice(0, Math.max(0, remaining));
-        if (target === stdout) stdout = next;
+        if (stream === "stdout") stdout = next;
         else stderr = next;
         if (text.length > remaining && !outputExceeded) {
           outputExceeded = true;
@@ -80,8 +81,8 @@ async function executeJob(payload) {
         }
       }
 
-      child.stdout.on("data", (chunk) => collect(stdout, chunk));
-      child.stderr.on("data", (chunk) => collect(stderr, chunk));
+      child.stdout.on("data", (chunk) => collect("stdout", chunk));
+      child.stderr.on("data", (chunk) => collect("stderr", chunk));
       child.once("error", (error) => {
         clearTimeout(timer);
         reject(error);
