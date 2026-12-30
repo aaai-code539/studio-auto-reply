@@ -8,3 +8,8 @@ local.properties
 *.jks
 *.keystore
 secrets.properties
+
+# Local secrets and environment files
+.env
+.env.*
+!.env.example
