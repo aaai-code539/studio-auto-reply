@@ -60,6 +60,7 @@ test("provider 400 keeps safe diagnostics, redacts secrets, and does not retry",
   assert.equal(JSON.stringify(caughtError.providerError).includes("user-private-prompt"), false);
   assert.equal(calls, 1);
   assert.equal(Object.hasOwn(sentBody, "agent"), false);
+  assert.equal(Object.hasOwn(sentBody, "required_tools"), false);
 });
 
 test("empty assistant content retries the next provider and accepts text content parts", async (t) => {
@@ -190,6 +191,7 @@ test("agent requests use JSON mode and hide GPT-OSS reasoning", async (t) => {
     apiKey: "groq-secret"
   }], {
     agent: true,
+    required_tools: ["calculator"],
     max_tokens: 2048,
     messages: [{ role: "user", content: "Calculate 6 times 7." }]
   }, 1000);
