@@ -141,3 +141,40 @@ test("agent rejects unknown required tools", async () => {
     /allowlisted/
   );
 });
+
+
+test("agent reads and writes supplied workspace files", async () => {
+  let calls = 0;
+  const workspace = require("../src/workspace").createWorkspace({
+    "src/math.js": "module.exports = (a, b) => a - b;"
+  });
+  const result = await runAgent({
+    workspace,
+    requiredTools: ["workspace_read", "workspace_write"],
+    messages: [{ role: "user", content: "Change subtraction to addition." }],
+    complete: async () => {
+      calls += 1;
+      if (calls === 1) {
+        return {
+          content: JSON.stringify({ tool: "workspace_read", input: { path: "src/math.js" } }),
+          usage: null
+        };
+      }
+      if (calls === 2) {
+        return {
+          content: JSON.stringify({
+            tool: "workspace_write",
+            input: { path: "src/math.js", content: "module.exports = (a, b) => a + b;" }
+          }),
+          usage: null
+        };
+      }
+      return { content: JSON.stringify({ final: "File updated." }), usage: null };
+    }
+  });
+
+  assert.equal(result.content, "File updated.");
+  assert.deepEqual(result.agent.workspace.changed, ["src/math.js"]);
+  assert.equal(result.agent.workspace.files["src/math.js"], "module.exports = (a, b) => a + b;");
+  assert.deepEqual(result.agent.toolCalls.map((call) => call.tool), ["workspace_read", "workspace_write"]);
+});
