@@ -155,12 +155,14 @@ async function handleRequest(request, response) {
     return;
   }
 
-  if (request.method === "GET" && request.url === "/health") {
+  const pathname = new URL(request.url, "http://localhost").pathname.replace(/\\/+$/, "") || "/";
+
+  if (request.method === "GET" && (pathname === "/" || pathname === "/health")) {
     sendJson(response, 200, { status: "ok", service: "studio-model-gateway" });
     return;
   }
 
-  if (request.method !== "POST" || request.url !== "/v1/chat/completions") {
+  if (request.method !== "POST" || pathname !== "/v1/chat/completions") {
     sendJson(response, 404, { error: { message: "Route not found.", type: "not_found" } });
     return;
   }
