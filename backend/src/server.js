@@ -1,0 +1,243 @@
+const http = require("node:http");
+const crypto = require("node:crypto");
+const { loadConfig } = require("./config");
+const { resolveRoute, buildProviderOrder } = require("./routing");
+const { completeWithFallback } = require("./providers");
+
+const config = loadConfig();
+const rateBuckets = new Map();
+
+function sendJson(response, statusCode, body, headers = {}) {
+  response.writeHead(statusCode, {
+    "content-type": "application/json; charset=utf-8",
+    "cache-control": "no-store",
+    "x-content-type-options": "nosniff",
+    ...headers
+  });
+  response.end(JSON.stringify(body));
+}
+
+function requestId() {
+  return crypto.randomUUID();
+}
+
+function safeTokenEqual(expected, supplied) {
+  if (!expected || !supplied) return false;
+  const left = Buffer.from(expected);
+  const right = Buffer.from(supplied);
+  return left.length === right.length && crypto.timingSafeEqual(left, right);
+}
+
+function getClientKey(request) {
+  // Do not trust X-Forwarded-For unless the deployment proxy is explicitly trusted.
+  return request.socket.remoteAddress || "unknown";
+}
+
+function checkRateLimit(key, now = Date.now()) {
+  const windowMs = 60_000;
+  const existing = rateBuckets.get(key);
+  if (!existing || now - existing.startedAt >= windowMs) {
+    rateBuckets.set(key, { startedAt: now, count: 1 });
+    return true;
+  }
+  existing.count += 1;
+  return existing.count <= config.rateLimitPerMinute;
+}
+
+async function readJson(request) {
+  const declaredLength = Number(request.headers["content-length"] || 0);
+  if (declaredLength > config.maxRequestBytes) {
+    const error = new Error("Request body is too large.");
+    error.statusCode = 413;
+    throw error;
+  }
+
+  const chunks = [];
+  let size = 0;
+  for await (const chunk of request) {
+    size += chunk.length;
+    if (size > config.maxRequestBytes) {
+      const error = new Error("Request body is too large.");
+      error.statusCode = 413;
+      throw error;
+    }
+    chunks.push(chunk);
+  }
+
+  try {
+    return JSON.parse(Buffer.concat(chunks).toString("utf8"));
+  } catch (cause) {
+    const error = new Error("Request body must be valid JSON.", { cause });
+    error.statusCode = 400;
+    throw error;
+  }
+}
+
+function validatePayload(body) {
+  if (!body || typeof body !== "object" || Array.isArray(body)) {
+    const error = new Error("JSON object required.");
+    error.statusCode = 400;
+    throw error;
+  }
+  if (!Array.isArray(body.messages) || body.messages.length < 1 || body.messages.length > 20) {
+    const error = new Error("messages must contain between 1 and 20 items.");
+    error.statusCode = 400;
+    throw error;
+  }
+
+  const messages = body.messages.map((message) => {
+    if (!message || typeof message !== "object" || Array.isArray(message)) {
+      const error = new Error("Each message must be an object.");
+      error.statusCode = 400;
+      throw error;
+    }
+    if (!["system", "user", "assistant"].includes(message.role)) {
+      const error = new Error("Unsupported message role.");
+      error.statusCode = 400;
+      throw error;
+    }
+    if (typeof message.content !== "string" || message.content.length < 1 || message.content.length > 12000) {
+      const error = new Error("Message content must be a string between 1 and 12000 characters.");
+      error.statusCode = 400;
+      throw error;
+    }
+    return { role: message.role, content: message.content };
+  });
+
+  const model = typeof body.model === "string" ? body.model : "";
+  return {
+    model,
+    messages,
+    temperature: Number.isFinite(body.temperature) ? Math.min(2, Math.max(0, body.temperature)) : 0.7,
+    max_tokens: Number.isSafeInteger(body.max_tokens)
+      ? Math.min(4096, Math.max(1, body.max_tokens))
+      : 1200,
+    stream: false
+  };
+}
+
+function applyCors(request, response) {
+  const origin = request.headers.origin;
+  if (!origin) return true;
+  if (!config.corsOrigins.includes(origin)) return false;
+  response.setHeader("access-control-allow-origin", origin);
+  response.setHeader("vary", "Origin");
+  response.setHeader("access-control-allow-headers", "authorization, content-type");
+  response.setHeader("access-control-allow-methods", "POST, GET, OPTIONS");
+  return true;
+}
+
+async function handleRequest(request, response) {
+  const id = requestId();
+  response.setHeader("x-request-id", id);
+
+  if (!applyCors(request, response)) {
+    sendJson(response, 403, { error: { message: "Origin is not allowed.", type: "cors_error" } });
+    return;
+  }
+
+  if (request.method === "OPTIONS") {
+    response.writeHead(204);
+    response.end();
+    return;
+  }
+
+  if (request.method === "GET" && request.url === "/health") {
+    sendJson(response, 200, { status: "ok", service: "studio-model-gateway" });
+    return;
+  }
+
+  if (request.method !== "POST" || request.url !== "/v1/chat/completions") {
+    sendJson(response, 404, { error: { message: "Route not found.", type: "not_found" } });
+    return;
+  }
+
+  const authorization = request.headers.authorization || "";
+  const suppliedToken = authorization.startsWith("Bearer ")
+    ? authorization.slice("Bearer ".length)
+    : "";
+  if (!safeTokenEqual(config.apiToken, suppliedToken)) {
+    sendJson(response, 401, { error: { message: "Unauthorized.", type: "authentication_error" } });
+    return;
+  }
+
+  if (!checkRateLimit(getClientKey(request))) {
+    sendJson(response, 429, { error: { message: "Rate limit exceeded.", type: "rate_limit_error" } });
+    return;
+  }
+
+  try {
+    const body = validatePayload(await readJson(request));
+    const route = resolveRoute(body.model);
+    const providers = buildProviderOrder(route, config);
+    const result = await completeWithFallback(providers, body, config.requestTimeoutMs);
+
+    // Provider usage is passed through only when the provider reports it.
+    const usage = result.usage || {
+      prompt_tokens: 0,
+      completion_tokens: 0,
+      total_tokens: 0
+    };
+    sendJson(response, 200, {
+      id: `chatcmpl-${id}`,
+      object: "chat.completion",
+      created: Math.floor(Date.now() / 1000),
+      model: body.model,
+      choices: [{
+        index: 0,
+        message: { role: "assistant", content: result.content },
+        finish_reason: result.finishReason || "stop"
+      }],
+      usage,
+      _studio: {
+        provider: result.provider,
+        provider_model: result.providerModel,
+        usage_reported_by_provider: Boolean(result.usage)
+      }
+    });
+    console.info(JSON.stringify({
+      event: "completion",
+      request_id: id,
+      model: body.model,
+      provider: result.provider,
+      provider_model: result.providerModel,
+      usage: result.usage
+    }));
+  } catch (error) {
+    const statusCode = Number.isInteger(error.statusCode) ? error.statusCode : 500;
+    console.error(JSON.stringify({
+      event: "request_error",
+      request_id: id,
+      status: statusCode,
+      message: error.message
+    }));
+    sendJson(response, statusCode, {
+      error: {
+        message: statusCode >= 500 ? "Model request failed. Check server logs using the request ID." : error.message,
+        type: statusCode >= 500 ? "upstream_error" : "request_error",
+        request_id: id
+      }
+    });
+  }
+}
+
+if (!config.apiToken) {
+  throw new Error("STUDIO_API_TOKEN is required. Copy backend/.env.example and configure the environment.");
+}
+
+const server = http.createServer((request, response) => {
+  handleRequest(request, response).catch((error) => {
+    console.error(JSON.stringify({ event: "unhandled_request_error", message: error.message }));
+    if (!response.headersSent) {
+      sendJson(response, 500, { error: { message: "Internal server error." } });
+    } else {
+      response.destroy();
+    }
+  });
+});
+
+server.requestTimeout = config.requestTimeoutMs + 5000;
+server.headersTimeout = 10_000;
+server.listen(config.port, config.host, () => {
+  console.info(`STUDIO Model Gateway listening on ${config.host}:${config.port}`);
+});
