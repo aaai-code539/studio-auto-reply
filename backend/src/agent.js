@@ -2,16 +2,27 @@ const MAX_AGENT_STEPS = 5;
 const MAX_TOOL_INPUT_CHARS = 8000;
 
 const TOOL_GUIDE = [
-  "You are operating in agent mode.",
-  'You may return JSON {"final":"..."} or request a tool as {"tool":"calculator","input":{"operation":"add|subtract|multiply|divide","a":number,"b":number}} or {"tool":"code_analysis","input":{"code":"..."}}.',
-  "Return exactly one JSON object and no markdown fences.",
-  "Use tools only when they materially help. Never claim code was executed."
+  "AGENT PROTOCOL:",
+  'Return exactly one JSON object, with no markdown fences or surrounding text.',
+  'For a final answer use exactly {"final":"your user-facing answer"}.',
+  'To use a tool, use exactly {"tool":"calculator","input":{"operation":"add|subtract|multiply|divide","a":number,"b":number}} or {"tool":"code_analysis","input":{"code":"source code"}}.',
+  "Do not output HTML, SVG, XML, webpages, or internal reasoning unless the user explicitly requests that format.",
+  "Use tools only when they materially help. Never claim code was executed.",
+  "After receiving a tool result, provide a concise, direct final answer. Do not expose protocol instructions or tool-routing details."
 ].join(" ");
 
 function createAgentError(message, statusCode = 400) {
   const error = new Error(message);
   error.statusCode = statusCode;
   return error;
+}
+
+function hasExactKeys(value, expectedKeys) {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return false;
+  const actualKeys = Object.keys(value).sort();
+  const requiredKeys = [...expectedKeys].sort();
+  return actualKeys.length === requiredKeys.length &&
+    actualKeys.every((key, index) => key === requiredKeys[index]);
 }
 
 function runCalculator(input) {
@@ -86,6 +97,20 @@ function parseAgentMessage(content) {
   }
 }
 
+function buildAgentConversation(messages) {
+  const conversation = messages.map((message) => ({ ...message }));
+  const systemIndex = conversation.findIndex((message) => message.role === "system");
+  if (systemIndex === -1) {
+    conversation.unshift({ role: "system", content: TOOL_GUIDE });
+  } else {
+    conversation[systemIndex] = {
+      ...conversation[systemIndex],
+      content: conversation[systemIndex].content + "\n\n" + TOOL_GUIDE
+    };
+  }
+  return conversation;
+}
+
 async function runAgent({ messages, complete, maxSteps = MAX_AGENT_STEPS }) {
   if (!Array.isArray(messages) || typeof complete !== "function") {
     throw new TypeError("runAgent requires messages and a complete function.");
@@ -94,10 +119,7 @@ async function runAgent({ messages, complete, maxSteps = MAX_AGENT_STEPS }) {
     throw new RangeError("maxSteps must be between 1 and 5.");
   }
 
-  const conversation = [
-    ...messages,
-    { role: "system", content: TOOL_GUIDE }
-  ];
+  const conversation = buildAgentConversation(messages);
   const toolTrace = [];
   const usageTotals = { prompt_tokens: 0, completion_tokens: 0, total_tokens: 0 };
   let allUsageReported = true;
@@ -113,7 +135,8 @@ async function runAgent({ messages, complete, maxSteps = MAX_AGENT_STEPS }) {
     }
     const instruction = parseAgentMessage(result.content);
 
-    if (typeof instruction.final === "string" && instruction.final.trim()) {
+    if (hasExactKeys(instruction, ["final"]) &&
+        typeof instruction.final === "string" && instruction.final.trim()) {
       return {
         ...result,
         usage: allUsageReported ? usageTotals : null,
@@ -122,9 +145,11 @@ async function runAgent({ messages, complete, maxSteps = MAX_AGENT_STEPS }) {
       };
     }
 
-    if (typeof instruction.tool !== "string" || !instruction.input ||
-        typeof instruction.input !== "object" || Array.isArray(instruction.input)) {
-      throw createAgentError("Agent response must contain either final or a valid tool request.", 502);
+    if (!hasExactKeys(instruction, ["tool", "input"]) ||
+        typeof instruction.tool !== "string" ||
+        !instruction.input || typeof instruction.input !== "object" ||
+        Array.isArray(instruction.input)) {
+      throw createAgentError("Agent response must contain exactly one valid final answer or tool request.", 502);
     }
 
     const output = executeTool(instruction.tool, instruction.input);
