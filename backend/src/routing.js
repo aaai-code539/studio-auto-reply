@@ -44,12 +44,13 @@ function buildProviderOrder(route, config) {
       model: config.groqModel
     });
   }
-  if (config.openRouterApiKey && config.openRouterModel) {
+  const fallbackModel = config.openRouterFallbackModel || config.openRouterModel;
+  if (config.openRouterApiKey && fallbackModel) {
     order.push({
       name: "openrouter",
       endpoint: "https://openrouter.ai/api/v1/chat/completions",
       apiKey: config.openRouterApiKey,
-      model: config.openRouterModel
+      model: fallbackModel
     });
   }
   return order;
