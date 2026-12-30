@@ -160,14 +160,15 @@ function validatePayload(body) {
   });
 
   const model = typeof body.model === "string" ? body.model : "";
+  const agent = body.agent === true;
   return {
     model,
     messages,
     temperature: Number.isFinite(body.temperature) ? Math.min(2, Math.max(0, body.temperature)) : 0.7,
     max_tokens: Number.isSafeInteger(body.max_tokens)
       ? Math.min(4096, Math.max(1, body.max_tokens))
-      : 1200,
-    agent: body.agent === true,
+      : agent ? 4096 : 1200,
+    agent,
     stream: false
   };
 }
