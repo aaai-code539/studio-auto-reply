@@ -84,3 +84,10 @@ GitHub Actions에서 두 채널의 디버그 APK 빌드가 성공한 상태입�
 - Target SDK 35
 - Android Keystore AES/GCM
 - HttpURLConnection + OpenAI 호환 Chat Completions API
+
+
+## STUDIO Model Gateway (experimental)
+
+A separate Node.js backend for the STUDIO Nexus-99 and Studio Code-X model aliases is being introduced under [backend/](backend/). It does not change the Android notification listener or current direct-provider configuration.
+
+See [backend/README.md](backend/README.md) for the API contract, environment variables, provider routing, and current limitations. The gateway is not connected to the Android client yet; direct-provider behavior remains unchanged until an explicit integration change is made.
