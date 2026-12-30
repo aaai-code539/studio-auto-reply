@@ -7,13 +7,13 @@ const { runAgent } = require("./agent");
 const { SYSTEM_PROMPTS } = require("./prompts");
 const { createWorkspace } = require("./workspace");
 const { createCodeRunner } = require("./runner");
+
+const config = loadConfig();
 const executeCode = createCodeRunner({
   url: config.runnerUrl,
   token: config.runnerToken,
   timeoutMs: config.executionTimeoutMs
 });
-
-const config = loadConfig();
 function applySystemPrompt(payload) {
   const systemPrompt = SYSTEM_PROMPTS[payload.model];
 
@@ -154,7 +154,7 @@ function validatePayload(body) {
   if (!Array.isArray(requiredTools) || requiredTools.length > 2 ||
       requiredTools.some((tool) => typeof tool !== "string" || !allowedRequiredTools.has(tool)) ||
       new Set(requiredTools).size !== requiredTools.length) {
-    const error = new Error("required_tools must be a unique array containing only calculator or code_analysis.");
+    const error = new Error("required_tools must be a unique array containing only allowlisted tool names.");
     error.statusCode = 400;
     throw error;
   }
