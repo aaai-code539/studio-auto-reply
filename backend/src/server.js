@@ -234,10 +234,6 @@ async function handleRequest(request, response) {
   }
 }
 
-if (!config.apiToken) {
-  throw new Error("STUDIO_API_TOKEN is required. Copy backend/.env.example and configure the environment.");
-}
-
 const server = http.createServer((request, response) => {
   handleRequest(request, response).catch((error) => {
     console.error(JSON.stringify({ event: "unhandled_request_error", message: error.message }));
