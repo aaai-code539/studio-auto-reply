@@ -99,14 +99,26 @@ async function runAgent({ messages, complete, maxSteps = MAX_AGENT_STEPS }) {
     { role: "system", content: TOOL_GUIDE }
   ];
   const toolTrace = [];
+  const usageTotals = { prompt_tokens: 0, completion_tokens: 0, total_tokens: 0 };
+  let allUsageReported = true;
+  let lastResult = null;
 
   for (let step = 0; step < maxSteps; step += 1) {
     const result = await complete(conversation);
+    lastResult = result;
+    if (result.usage) {
+      usageTotals.prompt_tokens += Number(result.usage.prompt_tokens) || 0;
+      usageTotals.completion_tokens += Number(result.usage.completion_tokens) || 0;
+      usageTotals.total_tokens += Number(result.usage.total_tokens) || 0;
+    } else {
+      allUsageReported = false;
+    }
     const instruction = parseAgentMessage(result.content);
 
     if (typeof instruction.final === "string" && instruction.final.trim()) {
       return {
         ...result,
+        usage: allUsageReported ? usageTotals : null,
         content: instruction.final.trim(),
         agent: { steps: step + 1, toolCalls: toolTrace }
       };
