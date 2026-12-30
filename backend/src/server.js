@@ -3,6 +3,7 @@ const crypto = require("node:crypto");
 const { loadConfig } = require("./config");
 const { resolveRoute, buildProviderOrder } = require("./routing");
 const { completeWithFallback } = require("./providers");
+const { runAgent } = require("./agent");
 
 const config = loadConfig();
 const SYSTEM_PROMPTS = Object.freeze({
@@ -166,6 +167,7 @@ function validatePayload(body) {
     max_tokens: Number.isSafeInteger(body.max_tokens)
       ? Math.min(4096, Math.max(1, body.max_tokens))
       : 1200,
+    agent: body.agent === true,
     stream: false
   };
 }
@@ -232,7 +234,21 @@ async function handleRequest(request, response) {
     applySystemPrompt(body);
 
     const providers = buildProviderOrder(route, config);
-    const result = await completeWithFallback(providers, body, config.requestTimeoutMs);
+    if (body.agent && route !== "nexus") {
+      const error = new Error("Agent mode is currently available only for Studio Nexus-99.");
+      error.statusCode = 400;
+      throw error;
+    }
+    const result = body.agent
+      ? await runAgent({
+          messages: body.messages,
+          complete: (messages) => completeWithFallback(
+            providers,
+            { ...body, messages },
+            config.requestTimeoutMs
+          )
+        })
+      : await completeWithFallback(providers, body, config.requestTimeoutMs);
     // Provider usage is passed through only when the provider reports it.
     const usage = result.usage || {
       prompt_tokens: 0,
