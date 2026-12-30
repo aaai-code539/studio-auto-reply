@@ -217,7 +217,7 @@ async function handle(request, response) {
       let validFiles = true;
       for (const [filePath, content] of Object.entries(body.files)) {
         if (!filePath || filePath.length > 240 || filePath.startsWith("/") ||
-            filePath.includes("\\") || filePath.split("/").some((part) => !part || part === "." || part === "..") ||
+            filePath.includes("\\") || filePath.includes("\0") || filePath.split("/").some((part) => !part || part === "." || part === "..") ||
             typeof content !== "string" || content.length > 50000) {
           validFiles = false;
           break;
