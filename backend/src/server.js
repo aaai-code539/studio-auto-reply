@@ -233,8 +233,15 @@ async function handleRequest(request, response) {
     applySystemPrompt(body);
 
     const providers = buildProviderOrder(route, config);
-    if (body.agent && body.workspace !== null && route !== "code") {
-      const error = new Error("Workspace mode is currently available only for Studio Code-X.");
+    const workspaceTools = ["workspace_list", "workspace_read", "workspace_write"];
+    const requiresWorkspace = body.required_tools.some((tool) => workspaceTools.includes(tool));
+    if (body.workspace !== null && (!body.agent || route !== "code")) {
+      const error = new Error("workspace is available only with agent=true on Studio Code-X.");
+      error.statusCode = 400;
+      throw error;
+    }
+    if (requiresWorkspace && body.workspace === null) {
+      const error = new Error("Workspace tools require a workspace object.");
       error.statusCode = 400;
       throw error;
     }
