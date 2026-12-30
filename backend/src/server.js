@@ -228,9 +228,11 @@ async function handleRequest(request, response) {
   try {
     const body = validatePayload(await readJson(request));
     const route = resolveRoute(body.model);
+
+    applySystemPrompt(body);
+
     const providers = buildProviderOrder(route, config);
     const result = await completeWithFallback(providers, body, config.requestTimeoutMs);
-
     // Provider usage is passed through only when the provider reports it.
     const usage = result.usage || {
       prompt_tokens: 0,
