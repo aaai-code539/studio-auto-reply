@@ -25,6 +25,27 @@ const SYSTEM_PROMPTS = Object.freeze({
     "실행 가능한 코드와 정확한 기술적 설명을 우선하라."
   ].join(" ")
 });
+function applySystemPrompt(payload) {
+  const systemPrompt = SYSTEM_PROMPTS[payload.model];
+
+  if (!systemPrompt) {
+    const error = new Error("Unsupported Studio model.");
+    error.statusCode = 400;
+    throw error;
+  }
+
+  // 클라이언트가 보낸 system 메시지는 제거하고 서버 프롬프트를 적용한다.
+  const clientMessages = payload.messages.filter(
+    (message) => message.role !== "system"
+  );
+
+  payload.messages = [
+    { role: "system", content: systemPrompt },
+    ...clientMessages
+  ];
+
+  return payload;
+}
 const rateBuckets = new Map();
 
 function sendJson(response, statusCode, body, headers = {}) {
