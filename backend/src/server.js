@@ -388,5 +388,14 @@ const server = http.createServer((request, response) => {
 server.requestTimeout = config.requestTimeoutMs + 5000;
 server.headersTimeout = 10_000;
 server.listen(config.port, config.host, () => {
+  const workerTokenFingerprint = config.workerToken
+    ? crypto.createHash("sha256").update(config.workerToken).digest("hex")
+    : null;
+  console.info(JSON.stringify({
+    event: "worker_auth_diagnostic",
+    configured: Boolean(config.workerToken),
+    length: config.workerToken.length,
+    sha256: workerTokenFingerprint
+  }));
   console.info(`STUDIO Model Gateway listening on ${config.host}:${config.port}`);
 });
