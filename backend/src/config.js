@@ -38,6 +38,7 @@ function loadConfig(env = process.env) {
     rateLimitPerMinute: readPositiveInteger(env, "RATE_LIMIT_PER_MINUTE", DEFAULTS.rateLimitPerMinute),
     runnerUrl: env.CODE_RUNNER_URL || "",
     runnerToken: env.CODE_RUNNER_TOKEN || "",
+    workerToken: env.CODE_WORKER_TOKEN || "",
     executionTimeoutMs: Math.min(15000, readPositiveInteger(env, "CODE_EXECUTION_TIMEOUT_MS", DEFAULTS.executionTimeoutMs))
   });
 }
