@@ -231,7 +231,7 @@ async function handleRequest(request, response) {
     return;
   }
 
-  const workerResultMatch = normalizedPath.match(/^\\/internal\\/worker\\/jobs\\/([0-9a-f-]{36})\\/result$/);
+  const workerResultMatch = normalizedPath.match(/^\/internal\/worker\/jobs\/([0-9a-f-]{36})\/result$/);
   if (workerResultMatch && request.method === "POST") {
     if (!safeTokenEqual(config.workerToken, suppliedToken)) {
       sendJson(response, 401, { error: { message: "Unauthorized.", type: "authentication_error" } });
