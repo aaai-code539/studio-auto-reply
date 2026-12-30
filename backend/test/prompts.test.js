@@ -16,7 +16,7 @@ test("Code-X prompt enforces evidence-based engineering and verification", () =>
     "경계값",
     "경쟁 상태",
     "회귀 테스트",
-    "실행했다고 주장하지 마라",
+    "실행했다고 주장하지 말고",
     "비밀키"
   ]) {
     assert.ok(prompt.includes(requirement), `Missing Code-X requirement: ${requirement}`);
