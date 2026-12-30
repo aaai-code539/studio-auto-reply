@@ -258,6 +258,7 @@ async function handleRequest(request, response) {
     const result = body.agent
       ? await runAgent({
           messages: body.messages,
+          requiredTools: body.required_tools,
           complete: (messages) => completeWithFallback(
             providers,
             { ...body, messages },
