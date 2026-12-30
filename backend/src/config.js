@@ -2,7 +2,7 @@ const DEFAULTS = Object.freeze({
   host: "0.0.0.0",
   port: 8787,
   requestTimeoutMs: 25000,
-  maxRequestBytes: 1048576,
+  maxRequestBytes: 2000000,
   rateLimitPerMinute: 30,
   executionTimeoutMs: 10000
 });
