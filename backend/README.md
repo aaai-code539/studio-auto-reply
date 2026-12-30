@@ -60,7 +60,7 @@ Code-X uses the exact `OPENROUTER_MODEL` configured by the operator; no provider
 - Usage is passed through only when the provider reports it. A missing usage field is not estimated or fabricated.
 - The in-memory rate limiter is per process; use a shared store or gateway-level rate limiter before running multiple replicas.
 - Configure CORS only for known browser origins. Native Android clients do not require CORS.
-- Nexus-99 agent mode has a bounded orchestration loop with an allowlisted calculator and static code-pattern checks. It does not execute arbitrary code, run a shell, or provide an isolated code sandbox.
+- Nexus-99 agent mode has a bounded orchestration loop with an allowlisted calculator and static code-pattern checks. Code-X can additionally receive a bounded in-memory virtual workspace (`workspace` object) and use `workspace_list`, `workspace_read`, and `workspace_write` tools to inspect and revise supplied files. Workspace paths reject absolute paths and traversal; the workspace is limited to 30 files and 300000 total characters. Changes are returned in `_studio.agent.workspace`. This is not a filesystem mount or execution sandbox: generated code is not run, shell commands are unavailable, and tests are not executed by the gateway.
 
 ## Current integration boundary
 
