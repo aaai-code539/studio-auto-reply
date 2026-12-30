@@ -1,0 +1,59 @@
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const { completeWithFallback } = require("../src/providers");
+
+test("provider 400 keeps safe diagnostics, redacts secrets, and does not retry", async (t) => {
+  let calls = 0;
+  t.mock.method(globalThis, "fetch", async () => {
+    calls += 1;
+    return new Response(JSON.stringify({
+      error: {
+        type: "invalid_request_error",
+        code: "model_not_found",
+        param: "model",
+        message: "Invalid request for gsk_test_secret_123456789 and prompt user-private-prompt"
+      }
+    }), {
+      status: 400,
+      headers: { "content-type": "application/json" }
+    });
+  });
+
+  let caughtError;
+  try {
+    await completeWithFallback([
+      {
+        name: "groq",
+        model: "openai/gpt-oss-120b",
+        endpoint: "https://provider.example/v1/chat/completions",
+        apiKey: "gsk_test_secret_123456789"
+      },
+      {
+        name: "openrouter",
+        model: "test/fallback",
+        endpoint: "https://fallback.example/v1/chat/completions",
+        apiKey: "fallback-secret"
+      }
+    ], {
+      messages: [{ role: "user", content: "user-private-prompt" }]
+    }, 1000);
+  } catch (error) {
+    caughtError = error;
+  }
+
+  assert.ok(caughtError instanceof Error);
+  assert.equal(caughtError.statusCode, 400);
+  assert.equal(caughtError.retryable, false);
+  assert.equal(caughtError.provider, "groq");
+  assert.equal(caughtError.providerModel, "openai/gpt-oss-120b");
+  assert.equal(caughtError.providerStatus, 400);
+  assert.deepEqual(caughtError.providerError, {
+    type: "invalid_request_error",
+    code: "model_not_found",
+    param: "model",
+    message: "Invalid request for [REDACTED] and prompt [REDACTED]"
+  });
+  assert.equal(JSON.stringify(caughtError.providerError).includes("gsk_test_secret_123456789"), false);
+  assert.equal(JSON.stringify(caughtError.providerError).includes("user-private-prompt"), false);
+  assert.equal(calls, 1);
+});
