@@ -1,0 +1,131 @@
+const MAX_AGENT_STEPS = 5;
+const MAX_TOOL_INPUT_CHARS = 8000;
+
+const TOOL_GUIDE = [
+  "You are operating in agent mode.",
+  "You may either return a final answer as JSON {\\"final\\":\\"...\\"} or request one tool as JSON {\\"tool\\":\\"calculator\\",\\"input\\":{\\"operation\\":\\"add|subtract|multiply|divide\\",\\"a\\":number,\\"b\\":number}} or {\\"tool\\":\\"code_analysis\\",\\"input\\":{\\"code\\":\\"...\\"}}.",
+  "Return exactly one JSON object and no markdown fences.",
+  "Use tools only when they materially help. Never claim code was executed."
+].join(" ");
+
+function createAgentError(message, statusCode = 400) {
+  const error = new Error(message);
+  error.statusCode = statusCode;
+  return error;
+}
+
+function runCalculator(input) {
+  if (!input || !["add", "subtract", "multiply", "divide"].includes(input.operation)) {
+    throw createAgentError("Invalid calculator operation.");
+  }
+  if (!Number.isFinite(input.a) || !Number.isFinite(input.b)) {
+    throw createAgentError("Calculator operands must be finite numbers.");
+  }
+  if (Math.abs(input.a) > 1e12 || Math.abs(input.b) > 1e12) {
+    throw createAgentError("Calculator operands exceed the supported range.");
+  }
+  if (input.operation === "divide" && input.b === 0) {
+    throw createAgentError("Division by zero is not allowed.");
+  }
+
+  const operations = {
+    add: (a, b) => a + b,
+    subtract: (a, b) => a - b,
+    multiply: (a, b) => a * b,
+    divide: (a, b) => a / b
+  };
+  const value = operations[input.operation](input.a, input.b);
+  if (!Number.isFinite(value)) {
+    throw createAgentError("Calculator result is outside the supported range.");
+  }
+  return { value };
+}
+
+function runCodeAnalysis(input) {
+  if (!input || typeof input.code !== "string" ||
+      input.code.length === 0 || input.code.length > MAX_TOOL_INPUT_CHARS) {
+    throw createAgentError("Code must be a non-empty string of at most 8000 characters.");
+  }
+
+  const findings = [];
+  const checks = [
+    { pattern: /\beval\s*\(/, message: "Dynamic code execution via eval." },
+    { pattern: /new\s+Function\s*\(/, message: "Dynamic function construction." },
+    { pattern: /innerHTML\s*=/, message: "Potential unsafe HTML injection sink." },
+    { pattern: /process\.env\.[A-Z0-9_]+/, message: "Environment variable access; verify secrets stay server-side." }
+  ];
+  for (const check of checks) {
+    if (check.pattern.test(input.code)) findings.push(check.message);
+  }
+  return {
+    findings,
+    note: "Static pattern scan only; this tool does not execute code and is not a complete security audit."
+  };
+}
+
+function executeTool(name, input) {
+  if (name === "calculator") return runCalculator(input);
+  if (name === "code_analysis") return runCodeAnalysis(input);
+  throw createAgentError("Tool is not allowlisted.");
+}
+
+function parseAgentMessage(content) {
+  if (typeof content !== "string" || content.length > 12000) {
+    throw createAgentError("Agent returned an invalid response.", 502);
+  }
+  try {
+    const parsed = JSON.parse(content);
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+      throw new Error("JSON object required.");
+    }
+    return parsed;
+  } catch (cause) {
+    const error = createAgentError("Agent returned malformed tool protocol JSON.", 502);
+    error.cause = cause;
+    throw error;
+  }
+}
+
+async function runAgent({ messages, complete, maxSteps = MAX_AGENT_STEPS }) {
+  if (!Array.isArray(messages) || typeof complete !== "function") {
+    throw new TypeError("runAgent requires messages and a complete function.");
+  }
+  if (!Number.isInteger(maxSteps) || maxSteps < 1 || maxSteps > MAX_AGENT_STEPS) {
+    throw new RangeError("maxSteps must be between 1 and 5.");
+  }
+
+  const conversation = [
+    ...messages,
+    { role: "system", content: TOOL_GUIDE }
+  ];
+  const toolTrace = [];
+
+  for (let step = 0; step < maxSteps; step += 1) {
+    const result = await complete(conversation);
+    const instruction = parseAgentMessage(result.content);
+
+    if (typeof instruction.final === "string" && instruction.final.trim()) {
+      return {
+        ...result,
+        content: instruction.final.trim(),
+        agent: { steps: step + 1, toolCalls: toolTrace }
+      };
+    }
+
+    if (typeof instruction.tool !== "string" || !instruction.input ||
+        typeof instruction.input !== "object" || Array.isArray(instruction.input)) {
+      throw createAgentError("Agent response must contain either final or a valid tool request.", 502);
+    }
+
+    const output = executeTool(instruction.tool, instruction.input);
+    toolTrace.push({ tool: instruction.tool, result: output });
+    conversation.push(
+      { role: "assistant", content: result.content },
+      { role: "user", content: JSON.stringify({ tool_result: output }) }
+    );
+  }
+
+  throw createAgentError("Agent step limit reached before a final answer was produced.", 502);
+}
+
+module.exports = { runAgent, executeTool, MAX_AGENT_STEPS };
