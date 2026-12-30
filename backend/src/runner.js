@@ -7,21 +7,55 @@ function createRunnerError(message, statusCode = 502, cause) {
   return error;
 }
 
+async function readBoundedText(response, maxChars) {
+  if (response.body && typeof response.body.getReader === "function") {
+    const reader = response.body.getReader();
+    const decoder = new TextDecoder();
+    let text = "";
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      text += decoder.decode(value, { stream: true });
+      if (text.length > maxChars) {
+        await reader.cancel();
+        throw createRunnerError("Execution runner response exceeded the size limit.");
+      }
+    }
+    text += decoder.decode();
+    if (text.length > maxChars) throw createRunnerError("Execution runner response exceeded the size limit.");
+    return text;
+  }
+  const text = await response.text();
+  if (text.length > maxChars) throw createRunnerError("Execution runner response exceeded the size limit.");
+  return text;
+}
 function createCodeRunner({ url, token, timeoutMs = 10000, fetchImpl = fetch }) {
   return async function executeCode(input) {
     if (!url || !token) {
       throw createRunnerError("Code execution runner is not configured.", 503);
     }
-    if (!input || input.language !== "javascript" ||
+    if (!input || typeof input !== "object" ||
+        Object.keys(input).sort().join(",") !== "code,language" ||
+        input.language !== "javascript" ||
         typeof input.code !== "string" || input.code.length < 1 ||
         input.code.length > MAX_CODE_CHARS) {
       throw createRunnerError("Only JavaScript code up to 20000 characters is supported.", 400);
+    }
+    let runnerUrl;
+    try {
+      runnerUrl = new URL(url);
+    } catch (cause) {
+      throw createRunnerError("Execution runner URL is invalid.", 503, cause);
+    }
+    if (runnerUrl.protocol !== "https:" &&
+        !(runnerUrl.protocol === "http:" && ["localhost", "127.0.0.1"].includes(runnerUrl.hostname))) {
+      throw createRunnerError("Execution runner must use HTTPS.", 503);
     }
 
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), timeoutMs);
     try {
-      const endpoint = new URL("/v1/execute", url);
+      const endpoint = new URL("/v1/execute", runnerUrl);
       const response = await fetchImpl(endpoint, {
         method: "POST",
         redirect: "error",
@@ -37,10 +71,7 @@ function createCodeRunner({ url, token, timeoutMs = 10000, fetchImpl = fetch }) 
       if (declaredLength > 32000) {
         throw createRunnerError("Execution runner response exceeded the size limit.");
       }
-      const text = await response.text();
-      if (text.length > 32000) {
-        throw createRunnerError("Execution runner response exceeded the size limit.");
-      }
+      const text = await readBoundedText(response, 32000);
       let data;
       try {
         data = JSON.parse(text);
