@@ -6,14 +6,12 @@ const { completeWithFallback } = require("./providers");
 const { runAgent } = require("./agent");
 const { SYSTEM_PROMPTS } = require("./prompts");
 const { createWorkspace } = require("./workspace");
-const { createCodeRunner } = require("./runner");
+const { createCodeRunner, validateExecutionResult } = require("./runner");
+const { createJobQueue } = require("./job-queue");
 
 const config = loadConfig();
-const executeCode = createCodeRunner({
-  url: config.runnerUrl,
-  token: config.runnerToken,
-  timeoutMs: config.executionTimeoutMs
-});
+const executionQueue = createJobQueue({ timeoutMs: config.executionTimeoutMs + 5000 });
+const executeCode = createCodeRunner({ queue: executionQueue });
 function applySystemPrompt(payload) {
   const systemPrompt = SYSTEM_PROMPTS[payload.model];
 
@@ -213,15 +211,65 @@ async function handleRequest(request, response) {
     return;
   }
 
+  const authorization = request.headers.authorization || "";
+  const suppliedToken = authorization.startsWith("Bearer ")
+    ? authorization.slice("Bearer ".length)
+    : "";
+
+  if (normalizedPath === "/internal/worker/jobs/next" && request.method === "GET") {
+    if (!safeTokenEqual(config.workerToken, suppliedToken)) {
+      sendJson(response, 401, { error: { message: "Unauthorized.", type: "authentication_error" } });
+      return;
+    }
+    const job = executionQueue.claim();
+    if (!job) {
+      response.writeHead(204, { "cache-control": "no-store" });
+      response.end();
+      return;
+    }
+    sendJson(response, 200, job);
+    return;
+  }
+
+  const workerResultMatch = normalizedPath.match(/^\\/internal\\/worker\\/jobs\\/([0-9a-f-]{36})\\/result$/);
+  if (workerResultMatch && request.method === "POST") {
+    if (!safeTokenEqual(config.workerToken, suppliedToken)) {
+      sendJson(response, 401, { error: { message: "Unauthorized.", type: "authentication_error" } });
+      return;
+    }
+    const body = await readJson(request);
+    if (!body || typeof body !== "object" || Array.isArray(body) ||
+        typeof body.lease !== "string" || typeof body.ok !== "boolean" ||
+        (body.ok && !body.result) || (!body.ok && typeof body.error !== "string")) {
+      sendJson(response, 400, { error: { message: "Invalid worker result.", type: "request_error" } });
+      return;
+    }
+    let accepted;
+    if (body.ok) {
+      let result;
+      try {
+        result = validateExecutionResult(body.result);
+      } catch (error) {
+        sendJson(response, 400, { error: { message: "Invalid execution result.", type: "request_error" } });
+        return;
+      }
+      accepted = executionQueue.complete(workerResultMatch[1], body.lease, result);
+    } else {
+      accepted = executionQueue.fail(workerResultMatch[1], body.lease, body.error);
+    }
+    if (!accepted) {
+      sendJson(response, 409, { error: { message: "Job lease is expired or invalid.", type: "conflict_error" } });
+      return;
+    }
+    sendJson(response, 202, { accepted: true });
+    return;
+  }
+
   if (request.method !== "POST" || pathname !== "/v1/chat/completions") {
     sendJson(response, 404, { error: { message: "Route not found.", type: "not_found" } });
     return;
   }
 
-  const authorization = request.headers.authorization || "";
-  const suppliedToken = authorization.startsWith("Bearer ")
-    ? authorization.slice("Bearer ".length)
-    : "";
   if (!safeTokenEqual(config.apiToken, suppliedToken)) {
     sendJson(response, 401, { error: { message: "Unauthorized.", type: "authentication_error" } });
     return;
