@@ -155,9 +155,12 @@ async function handleRequest(request, response) {
     return;
   }
 
-  const pathname = new URL(request.url, "http://localhost").pathname.replace(/\\/+$/, "") || "/";
+  const pathname = new URL(request.url, "http://localhost").pathname;
+  const normalizedPath = pathname.length > 1 && pathname.endsWith("/")
+    ? pathname.slice(0, -1)
+    : pathname;
 
-  if (request.method === "GET" && (pathname === "/" || pathname === "/health")) {
+  if (request.method === "GET" && (normalizedPath === "/" || normalizedPath === "/health")) {
     sendJson(response, 200, { status: "ok", service: "studio-model-gateway" });
     return;
   }
