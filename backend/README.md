@@ -62,6 +62,16 @@ Code-X uses the exact `OPENROUTER_MODEL` configured by the operator; no provider
 - Configure CORS only for known browser origins. Native Android clients do not require CORS.
 - Nexus-99 agent mode has a bounded orchestration loop with an allowlisted calculator and static code-pattern checks. Code-X can additionally receive a bounded in-memory virtual workspace (`workspace` object) and use `workspace_list`, `workspace_read`, and `workspace_write` tools to inspect and revise supplied files. Workspace paths reject absolute paths and traversal; the workspace is limited to 30 files and 300000 total characters. Changes are returned in `_studio.agent.workspace`. When a separately hosted runner is configured, Code-X can call `code_execute` for snippets and `workspace_execute` to run a workspace entrypoint or Node built-in tests in a dedicated Docker container. The gateway itself never executes generated code. The runner is optional and fails closed when not configured.
 
-## Optional isolated execution runner\n\nThe runner service lives in `runner/` and must be deployed separately on a dedicated, disposable Linux VM with Docker. Follow `runner/README.md`; do not mount the Docker socket into the Render gateway. Configure `CODE_RUNNER_URL`, `CODE_RUNNER_TOKEN`, and optionally `CODE_EXECUTION_TIMEOUT_MS` in the gateway environment. The runner supports JavaScript only, with no network, 256 MiB memory, 0.5 CPU, a 32-process limit, 7-second execution timeout, 16,000-character output cap, and two concurrent jobs. Workspace execution supports up to 30 files and 300000 characters; it does not install npm dependencies or run arbitrary shell/build commands. This is defense-in-depth container isolation, not a guarantee against container-runtime or kernel escapes.\n\n## Current integration boundary
+## Termux execution worker
+
+Code-X execution is handled by an in-memory queue in the gateway. Android Termux initiates outbound HTTPS polling, so no public inbound port or tunnel is required.
+
+1. Set a unique random `CODE_WORKER_TOKEN` in the Render service environment.
+2. Set the same token in Termux, along with `CODE_WORKER_URL=https://YOUR-GATEWAY`.
+3. Start `node worker/termux-worker.js` only when you intend to allow execution, with `STUDIO_TRUST_CODE_EXECUTION=YES`.
+
+The worker uses a bounded queue (four pending jobs), lease tokens, a 15-second default job deadline, an 8-second process timeout, and a 16000-character output cap. It writes workspace files into a temporary directory and removes that directory after execution. It does not install packages.
+
+**Security limitation:** Termux does not provide a Docker-equivalent sandbox here. A submitted script runs as the Android Termux user and can access files, credentials, and network resources available to that user. The opt-in environment flag is not a sandbox. Only start this worker for code you personally trust; do not expose the worker token or enable it for untrusted users. Android battery management, process suspension, or network loss can interrupt polling. The queue is in-memory, so pending jobs are lost on gateway restart.\n\n## Current integration boundary
 
 The Android app still calls its configured provider directly. This backend is not connected to Android yet. The next integration change should add an opt-in STUDIO Gateway endpoint setting and preserve the current direct-provider path as a rollback option. Do not put provider keys in the Android app or repository.
