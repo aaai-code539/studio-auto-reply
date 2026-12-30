@@ -47,6 +47,7 @@ function createWorkspace(input = {}) {
 }
 
 function executeWorkspaceTool(name, input, workspace) {
+  if (!["workspace_list", "workspace_read", "workspace_write"].includes(name)) return null;
   if (!workspace) {
     const error = new Error("This coding tool requires a workspace in the request.");
     error.statusCode = 400;
