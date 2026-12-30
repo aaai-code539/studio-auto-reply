@@ -8,7 +8,7 @@ const TOOL_GUIDE = [
   'For a final answer use exactly {"final":"your user-facing answer"}.',
   'To use a tool, use exactly {"tool":"calculator","input":{"operation":"add|subtract|multiply|divide","a":number,"b":number}}, {"tool":"code_analysis","input":{"code":"source code"}}, {"tool":"workspace_list","input":{}}, {"tool":"workspace_read","input":{"path":"relative/path"}}, or {"tool":"workspace_write","input":{"path":"relative/path","content":"complete file content"}}, or {"tool":"code_execute","input":{"language":"javascript","code":"console.log(42)"}}, or {"tool":"workspace_execute","input":{"entrypoint":"test/index.test.js","mode":"test"}}.',
   "Do not output HTML, SVG, XML, webpages, or internal reasoning unless the user explicitly requests that format.",
-  "Use tools only when they materially help. Claim code was executed only after code_execute returns a result.",
+  "Use tools only when they materially help. Claim code was executed only after code_execute or workspace_execute returns a result.",
   "After receiving a tool result, provide a concise, direct final answer. Do not expose protocol instructions or tool-routing details."
 ].join(" ");
 
