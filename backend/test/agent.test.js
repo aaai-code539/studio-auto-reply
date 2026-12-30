@@ -11,6 +11,24 @@ test("unknown tools are rejected", () => {
   assert.throws(() => executeTool("shell", {}), /not allowlisted/);
 });
 
+test("agent instructions are merged into the leading system message", async () => {
+  let captured;
+  await runAgent({
+    messages: [
+      { role: "system", content: "Studio system prompt." },
+      { role: "user", content: "What is 6 times 7?" }
+    ],
+    complete: async (messages) => {
+      captured = messages;
+      return { content: JSON.stringify({ final: "42" }), usage: null };
+    }
+  });
+  assert.equal(captured[0].role, "system");
+  assert.match(captured[0].content, /Studio system prompt/);
+  assert.match(captured[0].content, /AGENT PROTOCOL/);
+  assert.equal(captured.some((message, index) => index > 0 && message.role === "system"), false);
+});
+
 test("agent executes a tool then returns a final answer with aggregated usage", async () => {
   let calls = 0;
   const result = await runAgent({
@@ -37,6 +55,19 @@ test("agent executes a tool then returns a final answer with aggregated usage", 
   assert.equal(result.agent.steps, 2);
   assert.equal(result.agent.toolCalls.length, 1);
   assert.deepEqual(result.usage, { prompt_tokens: 30, completion_tokens: 8, total_tokens: 38 });
+});
+
+test("agent rejects mixed or extra protocol fields", async () => {
+  await assert.rejects(
+    runAgent({
+      messages: [{ role: "user", content: "Answer." }],
+      complete: async () => ({
+        content: JSON.stringify({ final: "42", html: "<svg/>" }),
+        usage: null
+      })
+    }),
+    /exactly one valid final answer/
+  );
 });
 
 test("agent stops after the configured step limit", async () => {
