@@ -101,11 +101,9 @@ async function runAgent({ messages, complete, maxSteps = MAX_AGENT_STEPS }) {
   const toolTrace = [];
   const usageTotals = { prompt_tokens: 0, completion_tokens: 0, total_tokens: 0 };
   let allUsageReported = true;
-  let lastResult = null;
 
   for (let step = 0; step < maxSteps; step += 1) {
     const result = await complete(conversation);
-    lastResult = result;
     if (result.usage) {
       usageTotals.prompt_tokens += Number(result.usage.prompt_tokens) || 0;
       usageTotals.completion_tokens += Number(result.usage.completion_tokens) || 0;
