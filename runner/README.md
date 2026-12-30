@@ -6,7 +6,7 @@ This is a separate execution service. Do not deploy it inside the Render gateway
 
 Each job runs in a fresh `node:22-alpine` Docker container with:
 - no network (`--network none`);
-- 128 MiB memory, 0.5 CPU, 32 process limit and a 7-second wall-clock timeout;
+- 256 MiB memory, 0.5 CPU, 32 process limit and a 7-second wall-clock timeout;
 - read-only root filesystem, non-root UID, no Linux capabilities and no-new-privileges;
 - a 16 MiB `/tmp` tmpfs with execution disabled;
 - no gateway API keys, provider credentials, host directories or user workspace mounts;
