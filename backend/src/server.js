@@ -269,7 +269,8 @@ async function handleRequest(request, response) {
       _studio: {
         provider: result.provider,
         provider_model: result.providerModel,
-        usage_reported_by_provider: Boolean(result.usage)
+        usage_reported_by_provider: Boolean(result.usage),
+        agent: result.agent || null
       }
     });
     console.info(JSON.stringify({
