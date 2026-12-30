@@ -6,6 +6,12 @@ const { completeWithFallback } = require("./providers");
 const { runAgent } = require("./agent");
 const { SYSTEM_PROMPTS } = require("./prompts");
 const { createWorkspace } = require("./workspace");
+const { createCodeRunner } = require("./runner");
+const executeCode = createCodeRunner({
+  url: config.runnerUrl,
+  token: config.runnerToken,
+  timeoutMs: config.executionTimeoutMs
+});
 
 const config = loadConfig();
 function applySystemPrompt(payload) {
@@ -144,7 +150,7 @@ function validatePayload(body) {
   const model = typeof body.model === "string" ? body.model : "";
   const agent = body.agent === true;
   const requiredTools = body.required_tools === undefined ? [] : body.required_tools;
-  const allowedRequiredTools = new Set(["calculator", "code_analysis", "workspace_list", "workspace_read", "workspace_write"]);
+  const allowedRequiredTools = new Set(["calculator", "code_analysis", "workspace_list", "workspace_read", "workspace_write", "code_execute"]);
   if (!Array.isArray(requiredTools) || requiredTools.length > 2 ||
       requiredTools.some((tool) => typeof tool !== "string" || !allowedRequiredTools.has(tool)) ||
       new Set(requiredTools).size !== requiredTools.length) {
@@ -234,6 +240,11 @@ async function handleRequest(request, response) {
 
     const providers = buildProviderOrder(route, config);
     const workspaceTools = ["workspace_list", "workspace_read", "workspace_write"];
+    if (body.required_tools.includes("code_execute") && route !== "code") {
+      const error = new Error("Code execution is available only with Studio Code-X.");
+      error.statusCode = 400;
+      throw error;
+    }
     const requiresWorkspace = body.required_tools.some((tool) => workspaceTools.includes(tool));
     if (body.workspace !== null && (!body.agent || route !== "code")) {
       const error = new Error("workspace is available only with agent=true on Studio Code-X.");
@@ -250,6 +261,7 @@ async function handleRequest(request, response) {
           messages: body.messages,
           requiredTools: body.required_tools,
           workspace: body.workspace === null ? null : createWorkspace(body.workspace),
+          executeCode: route === "code" ? executeCode : null,
           complete: (messages) => completeWithFallback(
             providers,
             { ...body, messages },
