@@ -157,7 +157,7 @@ async function requestProvider(provider, payload, timeoutMs) {
       // A provider-specific JSON generation failure can be recovered by the next configured provider.
       error.providerError = extractProviderError(data, provider, payload);
       error.retryable = isRetryableStatus(response.status) ||
-        error.providerError?.code === "json_validate_failed";
+        ["json_validate_failed", "tool_use_failed"].includes(error.providerError?.code);
       error.statusCode = response.status >= 500 ? 502 : response.status;
       error.provider = provider.name;
       error.providerModel = provider.model;
