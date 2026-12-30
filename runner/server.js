@@ -10,7 +10,7 @@ const MAX_CODE_CHARS = 20000;
 const MAX_OUTPUT_CHARS = 16000;
 const EXECUTION_TIMEOUT_MS = 7000;
 const MAX_CONCURRENT_JOBS = 2;
-let activeJobs = 0;
+const state = { activeJobs: 0 };
 
 function sendJson(response, status, body) {
   response.writeHead(status, {
@@ -103,12 +103,13 @@ function executeJavaScript(code) {
       });
     };
 
-    const stop = async () => {
-      await killContainer(name);
-    };
+    const stop = () => killContainer(name).catch((error) => {
+      console.error(JSON.stringify({ event: "container_kill_error", message: error.message }));
+      child.kill("SIGTERM");
+    });
     const timeout = setTimeout(() => {
       timedOut = true;
-      stop().catch(() => {});
+      stop();
     }, EXECUTION_TIMEOUT_MS);
 
     child.stdout.setEncoding("utf8");
@@ -118,7 +119,7 @@ function executeJavaScript(code) {
         stdout += chunk.slice(0, Math.max(0, MAX_OUTPUT_CHARS - stdout.length));
         outputExceeded = true;
         stderr = "Output limit exceeded.";
-        stop().catch(() => {});
+        stop();
         return;
       }
       stdout += chunk;
@@ -137,14 +138,13 @@ function executeJavaScript(code) {
       if (outputExceeded && !stderr) stderr = "Output limit exceeded.";
       finish(null, code);
     });
-    child.stdin.on("error", () => {});
-    child.stdin.end(codeSafeString(code));
+    child.stdin.once("error", (error) => {
+      console.warn(JSON.stringify({ event: "container_stdin_closed", message: error.message }));
+    });
+    child.stdin.end(code);
   });
 }
 
-function codeSafeString(code) {
-  return code;
-}
 
 async function handle(request, response) {
   const pathname = new URL(request.url, "http://localhost").pathname;
@@ -162,7 +162,7 @@ async function handle(request, response) {
     sendJson(response, 401, { error: "Unauthorized." });
     return;
   }
-  if (activeJobs >= MAX_CONCURRENT_JOBS) {
+  if (state.activeJobs >= MAX_CONCURRENT_JOBS) {
     sendJson(response, 429, { error: "Execution capacity is busy." });
     return;
   }
@@ -181,7 +181,7 @@ async function handle(request, response) {
     return;
   }
 
-  activeJobs += 1;
+  state.activeJobs += 1;
   try {
     const result = await executeJavaScript(body.code);
     sendJson(response, 200, result);
@@ -189,7 +189,7 @@ async function handle(request, response) {
     console.error(JSON.stringify({ event: "execution_error", message: error.message }));
     sendJson(response, 503, { error: "Execution environment unavailable." });
   } finally {
-    activeJobs -= 1;
+    state.activeJobs -= 1;
   }
 }
 
