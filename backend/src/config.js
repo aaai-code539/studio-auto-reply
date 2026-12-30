@@ -3,7 +3,8 @@ const DEFAULTS = Object.freeze({
   port: 8787,
   requestTimeoutMs: 25000,
   maxRequestBytes: 65536,
-  rateLimitPerMinute: 30
+  rateLimitPerMinute: 30,
+  executionTimeoutMs: 10000
 });
 
 function readPositiveInteger(env, key, fallback) {
@@ -34,7 +35,10 @@ function loadConfig(env = process.env) {
     corsOrigins: Object.freeze(corsOrigins),
     requestTimeoutMs: readPositiveInteger(env, "REQUEST_TIMEOUT_MS", DEFAULTS.requestTimeoutMs),
     maxRequestBytes: readPositiveInteger(env, "MAX_REQUEST_BYTES", DEFAULTS.maxRequestBytes),
-    rateLimitPerMinute: readPositiveInteger(env, "RATE_LIMIT_PER_MINUTE", DEFAULTS.rateLimitPerMinute)
+    rateLimitPerMinute: readPositiveInteger(env, "RATE_LIMIT_PER_MINUTE", DEFAULTS.rateLimitPerMinute),
+    runnerUrl: env.CODE_RUNNER_URL || "",
+    runnerToken: env.CODE_RUNNER_TOKEN || "",
+    executionTimeoutMs: readPositiveInteger(env, "CODE_EXECUTION_TIMEOUT_MS", DEFAULTS.executionTimeoutMs)
   });
 }
 
