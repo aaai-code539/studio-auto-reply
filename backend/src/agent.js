@@ -127,7 +127,7 @@ async function runAgent({ messages, complete, requiredTools = [], maxSteps = MAX
 
   const conversation = buildAgentConversation(messages);
   if (requiredTools.length > 0) {
-    conversation[0].content += "\\n\\nREQUIRED TOOLS: You must successfully call each of these tools before returning final: " +
+    conversation[0].content += "\n\nREQUIRED TOOLS: You must successfully call each of these tools before returning final: " +
       requiredTools.join(", ") + ". A final response before all required tools have been called is invalid.";
   }
   const toolTrace = [];
