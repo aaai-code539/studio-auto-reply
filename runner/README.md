@@ -24,6 +24,6 @@ This is a defense-in-depth container boundary, not a formal proof against contai
 5. Put a trusted HTTPS reverse proxy in front of localhost port 8788. Allow only the gateway to reach it where your infrastructure supports source restrictions.
 6. Set the gateway's `CODE_RUNNER_URL` to the HTTPS URL and `CODE_RUNNER_TOKEN` to the exact same secret.
 
-The gateway's Code-X agent invokes `POST /v1/execute` with `{ "language": "javascript", "code": "..." }`. The response contains `stdout`, `stderr`, `exitCode`, `timedOut` and `durationMs`.
+The gateway's Code-X agent invokes `POST /v1/execute` with `{ "language": "javascript", "code": "..." }`. The response contains `stdout`, `stderr`, `exitCode`, `timedOut` and `durationMs`. Workspace execution accepts `files`, `entrypoint` and `mode` (`script` or `test`) alongside `language`.
 
-The runner supports JavaScript only. It does not mount project files or run npm installs, shell scripts, builds or arbitrary commands. File-based test execution is a later capability and must preserve the same isolation boundary.
+The runner supports JavaScript only. It accepts either a single source snippet or a bounded virtual workspace (up to 30 files and 300000 characters) with a script entrypoint or Node's built-in `--test` mode. Workspace files are written only into the job container's temporary filesystem. It does not run npm installs, shell scripts, builds or arbitrary commands.
