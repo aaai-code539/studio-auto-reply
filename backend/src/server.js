@@ -161,9 +161,24 @@ function validatePayload(body) {
 
   const model = typeof body.model === "string" ? body.model : "";
   const agent = body.agent === true;
+  const requiredTools = body.required_tools === undefined ? [] : body.required_tools;
+  const allowedRequiredTools = new Set(["calculator", "code_analysis"]);
+  if (!Array.isArray(requiredTools) || requiredTools.length > 2 ||
+      requiredTools.some((tool) => typeof tool !== "string" || !allowedRequiredTools.has(tool)) ||
+      new Set(requiredTools).size !== requiredTools.length) {
+    const error = new Error("required_tools must be a unique array containing only calculator or code_analysis.");
+    error.statusCode = 400;
+    throw error;
+  }
+  if (requiredTools.length > 0 && !agent) {
+    const error = new Error("required_tools can only be used with agent=true.");
+    error.statusCode = 400;
+    throw error;
+  }
   return {
     model,
     messages,
+    required_tools: requiredTools,
     temperature: Number.isFinite(body.temperature) ? Math.min(2, Math.max(0, body.temperature)) : 0.7,
     max_tokens: Number.isSafeInteger(body.max_tokens)
       ? Math.min(4096, Math.max(1, body.max_tokens))
