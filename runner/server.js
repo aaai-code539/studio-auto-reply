@@ -55,10 +55,13 @@ async function readJson(request) {
 }
 
 function killContainer(name) {
-  return new Promise((resolve) => {
+  return new Promise((resolve, reject) => {
     const killer = spawn("docker", ["kill", name], { stdio: "ignore" });
-    killer.once("error", resolve);
-    killer.once("close", resolve);
+    killer.once("error", reject);
+    killer.once("close", (code) => {
+      if (code === 0) resolve();
+      else reject(new Error("Docker could not stop the execution container."));
+    });
   });
 }
 
@@ -115,6 +118,7 @@ function executeJavaScript(code) {
     child.stdout.setEncoding("utf8");
     child.stderr.setEncoding("utf8");
     child.stdout.on("data", (chunk) => {
+      if (outputExceeded) return;
       if (stdout.length + chunk.length > MAX_OUTPUT_CHARS) {
         stdout += chunk.slice(0, Math.max(0, MAX_OUTPUT_CHARS - stdout.length));
         outputExceeded = true;
@@ -125,6 +129,7 @@ function executeJavaScript(code) {
       stdout += chunk;
     });
     child.stderr.on("data", (chunk) => {
+      if (outputExceeded) return;
       if (stderr.length + chunk.length > MAX_OUTPUT_CHARS) {
         stderr += chunk.slice(0, Math.max(0, MAX_OUTPUT_CHARS - stderr.length));
         outputExceeded = true;
