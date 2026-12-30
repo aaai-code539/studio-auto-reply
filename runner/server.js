@@ -5,7 +5,7 @@ const { spawn } = require("node:child_process");
 const HOST = process.env.HOST || "0.0.0.0";
 const PORT = Number(process.env.PORT || 8788);
 const RUNNER_TOKEN = process.env.CODE_RUNNER_TOKEN || "";
-const MAX_BODY_BYTES = 1100000;
+const MAX_BODY_BYTES = 2100000;
 const MAX_CODE_CHARS = 20000;
 const MAX_WORKSPACE_FILES = 30;
 const MAX_WORKSPACE_FILE_CHARS = 50000;
@@ -105,7 +105,7 @@ function executeJavaScript(code, workspaceInput = null) {
       "--user", "65534:65534",
       "--tmpfs", "/tmp:rw,noexec,nosuid,size=16m",
       "--ulimit", "cpu=5:5",
-      "--ulimit", "fsize=1048576:1048576",
+      "--ulimit", "fsize=2000000:2000000",
       "node:22-alpine", "node", "-"
     ];
     const startedAt = Date.now();
