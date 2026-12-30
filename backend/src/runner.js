@@ -55,7 +55,7 @@ function createCodeRunner({ url, token, timeoutMs = 10000, fetchImpl = fetch }) 
       let totalChars = 0;
       for (const [path, content] of Object.entries(input.files)) {
         if (typeof path !== "string" || path.length > 240 || path.startsWith("/") ||
-            path.includes("\\") || path.split("/").some((part) => !part || part === "." || part === "..") ||
+            path.includes("\\") || path.includes("\0") || path.split("/").some((part) => !part || part === "." || part === "..") ||
             typeof content !== "string" || content.length > MAX_FILE_CHARS) {
           throw createRunnerError("Workspace contains an invalid path or file.", 400);
         }
