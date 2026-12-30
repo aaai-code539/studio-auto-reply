@@ -91,6 +91,29 @@ function extractProviderError(data, provider, payload) {
   return Object.keys(result).length > 0 ? result : null;
 }
 
+function buildProviderRequestBody(provider, payload) {
+  const { agent, ...providerPayload } = payload;
+  const body = {
+    ...providerPayload,
+    model: provider.model
+  };
+
+  if (agent === true) {
+    body.response_format = { type: "json_object" };
+
+    if (provider.name === "groq" && provider.model.startsWith("openai/gpt-oss-")) {
+      body.reasoning_format = "hidden";
+      body.reasoning_effort = "medium";
+      if (Number.isSafeInteger(body.max_tokens)) {
+        body.max_completion_tokens = body.max_tokens;
+        delete body.max_tokens;
+      }
+    }
+  }
+
+  return body;
+}
+
 async function requestProvider(provider, payload, timeoutMs) {
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), timeoutMs);
@@ -111,11 +134,8 @@ async function requestProvider(provider, payload, timeoutMs) {
             }
           : {})
       },
-      // Gateway-only control fields must never leak into provider API requests.
-      body: JSON.stringify((({ agent, ...providerPayload }) => ({
-        ...providerPayload,
-        model: provider.model
-      }))(payload))
+      // Gateway-only control fields are translated into provider-supported options.
+      body: JSON.stringify(buildProviderRequestBody(provider, payload))
     });
 
     const text = await response.text();
