@@ -1,12 +1,12 @@
-const MAX_AGENT_STEPS = 5;
+const MAX_AGENT_STEPS = 8;
 const MAX_TOOL_INPUT_CHARS = 8000;
-const { executeWorkspaceTool, serializeWorkspace } = require("./workspace");
+const { executeWorkspaceTool, serializeWorkspace, validatePath } = require("./workspace");
 
 const TOOL_GUIDE = [
   "AGENT PROTOCOL:",
   'The response format is json. Return exactly one JSON object, with no markdown fences or surrounding text.',
   'For a final answer use exactly {"final":"your user-facing answer"}.',
-  'To use a tool, use exactly {"tool":"calculator","input":{"operation":"add|subtract|multiply|divide","a":number,"b":number}}, {"tool":"code_analysis","input":{"code":"source code"}}, {"tool":"workspace_list","input":{}}, {"tool":"workspace_read","input":{"path":"relative/path"}}, or {"tool":"workspace_write","input":{"path":"relative/path","content":"complete file content"}}, or {"tool":"code_execute","input":{"language":"javascript","code":"console.log(42)"}}.',
+  'To use a tool, use exactly {"tool":"calculator","input":{"operation":"add|subtract|multiply|divide","a":number,"b":number}}, {"tool":"code_analysis","input":{"code":"source code"}}, {"tool":"workspace_list","input":{}}, {"tool":"workspace_read","input":{"path":"relative/path"}}, or {"tool":"workspace_write","input":{"path":"relative/path","content":"complete file content"}}, or {"tool":"code_execute","input":{"language":"javascript","code":"console.log(42)"}}, or {"tool":"workspace_execute","input":{"entrypoint":"test/index.test.js","mode":"test"}}.',
   "Do not output HTML, SVG, XML, webpages, or internal reasoning unless the user explicitly requests that format.",
   "Use tools only when they materially help. Claim code was executed only after code_execute returns a result.",
   "After receiving a tool result, provide a concise, direct final answer. Do not expose protocol instructions or tool-routing details."
@@ -78,6 +78,25 @@ function runCodeAnalysis(input) {
 function executeTool(name, input, workspace, executeCode) {
   if (name === "calculator") return runCalculator(input);
   if (name === "code_analysis") return runCodeAnalysis(input);
+  if (name === "workspace_execute") {
+    if (!workspace || typeof executeCode !== "function") {
+      throw createAgentError("Workspace execution requires a configured runner and workspace.", 503);
+    }
+    if (!hasExactKeys(input, ["entrypoint", "mode"]) ||
+        !["script", "test"].includes(input.mode)) {
+      throw createAgentError("Workspace execution requires an entrypoint and script or test mode.");
+    }
+    const entrypoint = validatePath(input.entrypoint);
+    if (!workspace.files.has(entrypoint)) {
+      throw createAgentError("Workspace execution entrypoint was not found.", 404);
+    }
+    return executeCode({
+      language: "javascript",
+      files: Object.fromEntries(workspace.files),
+      entrypoint,
+      mode: input.mode
+    });
+  }
   if (name === "code_execute") {
     if (typeof executeCode !== "function") {
       throw createAgentError("Code execution runner is not configured.", 503);
@@ -125,9 +144,9 @@ async function runAgent({ messages, complete, requiredTools = [], workspace = nu
     throw new TypeError("runAgent requires messages and a complete function.");
   }
   if (!Number.isInteger(maxSteps) || maxSteps < 1 || maxSteps > MAX_AGENT_STEPS) {
-    throw new RangeError("maxSteps must be between 1 and 5.");
+    throw new RangeError("maxSteps must be between 1 and 8.");
   }
-  const allowedTools = new Set(["calculator", "code_analysis", "workspace_list", "workspace_read", "workspace_write", "code_execute"]);
+  const allowedTools = new Set(["calculator", "code_analysis", "workspace_list", "workspace_read", "workspace_write", "code_execute", "workspace_execute"]);
   if (!Array.isArray(requiredTools) || requiredTools.length > allowedTools.size ||
       requiredTools.some((tool) => !allowedTools.has(tool)) ||
       new Set(requiredTools).size !== requiredTools.length) {
