@@ -95,10 +95,10 @@ function createCodeRunner({ url, token, timeoutMs = 10000, fetchImpl = fetch }) 
         body: JSON.stringify(input)
       });
       const declaredLength = Number(response.headers.get("content-length") || 0);
-      if (declaredLength > 32000) {
+      if (declaredLength > 220000) {
         throw createRunnerError("Execution runner response exceeded the size limit.");
       }
-      const text = await readBoundedText(response, 32000);
+      const text = await readBoundedText(response, 220000);
       let data;
       try {
         data = JSON.parse(text);
