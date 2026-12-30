@@ -37,8 +37,11 @@ function createCodeRunner({ url, token, timeoutMs = 10000, fetchImpl = fetch }) 
     if (!url || !token) {
       throw createRunnerError("Code execution runner is not configured.", 503);
     }
-    if (!input || typeof input !== "object" || input.language !== "javascript") {
+    if (!input || typeof input !== "object") {
       throw createRunnerError("Invalid JavaScript execution request.", 400);
+    }
+    if (input.language !== "javascript") {
+      throw createRunnerError("Only JavaScript execution is supported.", 400);
     }
     const isSnippet = Object.keys(input).sort().join(",") === "code,language";
     const isWorkspace = Object.keys(input).sort().join(",") === "entrypoint,files,language,mode";
