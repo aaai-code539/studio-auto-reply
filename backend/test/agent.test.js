@@ -224,3 +224,58 @@ test("agent fails closed when the isolated runner is not injected", async () => 
     /not configured/
   );
 });
+
+
+test("agent executes workspace tests using the complete virtual file set", async () => {
+  let calls = 0;
+  const workspace = require("../src/workspace").createWorkspace({
+    "src/math.js": "module.exports = (a, b) => a + b;",
+    "test/math.test.js": "const test = require('node:test'); const assert = require('node:assert/strict'); const add = require('../src/math'); test('adds', () => assert.equal(add(2, 3), 5));"
+  });
+  const result = await runAgent({
+    workspace,
+    requiredTools: ["workspace_execute"],
+    executeCode: async (input) => {
+      assert.equal(input.entrypoint, "test/math.test.js");
+      assert.equal(input.mode, "test");
+      assert.equal(input.files["src/math.js"], "module.exports = (a, b) => a + b;");
+      return { stdout: "tests 1\\npass 1\\n", stderr: "", exitCode: 0, timedOut: false, durationMs: 35 };
+    },
+    messages: [{ role: "user", content: "Run the workspace tests." }],
+    complete: async () => {
+      calls += 1;
+      if (calls === 1) {
+        return {
+          content: JSON.stringify({
+            tool: "workspace_execute",
+            input: { entrypoint: "test/math.test.js", mode: "test" }
+          }),
+          usage: null
+        };
+      }
+      return { content: JSON.stringify({ final: "Tests passed." }), usage: null };
+    }
+  });
+  assert.equal(result.content, "Tests passed.");
+  assert.equal(result.agent.toolCalls[0].tool, "workspace_execute");
+  assert.equal(result.agent.toolCalls[0].result.exitCode, 0);
+});
+
+test("workspace execution rejects missing entrypoints", async () => {
+  const workspace = require("../src/workspace").createWorkspace({ "src/index.js": "console.log(1)" });
+  await assert.rejects(
+    runAgent({
+      workspace,
+      executeCode: async () => { throw new Error("must not run"); },
+      messages: [{ role: "user", content: "Run tests." }],
+      complete: async () => ({
+        content: JSON.stringify({
+          tool: "workspace_execute",
+          input: { entrypoint: "test/missing.test.js", mode: "test" }
+        }),
+        usage: null
+      })
+    }),
+    /entrypoint was not found/
+  );
+});
