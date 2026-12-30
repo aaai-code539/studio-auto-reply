@@ -85,7 +85,11 @@ async function requestProvider(provider, payload, timeoutMs) {
             }
           : {})
       },
-      body: JSON.stringify({ ...payload, model: provider.model })
+      // Gateway-only control fields must never leak into provider API requests.
+      body: JSON.stringify((({ agent, ...providerPayload }) => ({
+        ...providerPayload,
+        model: provider.model
+      }))(payload))
     });
 
     const text = await response.text();
