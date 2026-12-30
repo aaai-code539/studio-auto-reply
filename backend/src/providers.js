@@ -191,12 +191,16 @@ async function requestProvider(provider, payload, timeoutMs) {
       const timeoutError = new Error("Provider request timed out.", { cause: error });
       timeoutError.retryable = true;
       timeoutError.statusCode = 504;
+      timeoutError.provider = provider.name;
+      timeoutError.providerModel = provider.model;
       throw timeoutError;
     }
     if (error.retryable === undefined) {
       error.retryable = true;
       error.statusCode = 502;
     }
+    error.provider = error.provider || provider.name;
+    error.providerModel = error.providerModel || provider.model;
     throw error;
   } finally {
     clearTimeout(timeout);
@@ -212,11 +216,27 @@ async function completeWithFallback(providers, payload, timeoutMs) {
 
   let lastError;
   for (let index = 0; index < providers.length; index += 1) {
+    const provider = providers[index];
     try {
-      return await requestProvider(providers[index], payload, timeoutMs);
+      return await requestProvider(provider, payload, timeoutMs);
     } catch (error) {
       lastError = error;
       const hasFallback = index < providers.length - 1;
+
+      console.warn(JSON.stringify({
+        event: "provider_attempt_failed",
+        provider: provider.name,
+        provider_model: provider.model,
+        provider_status: Number.isInteger(error.providerStatus)
+          ? error.providerStatus
+          : null,
+        retryable: Boolean(error.retryable),
+        fallback_available: hasFallback,
+        error: sanitizeDiagnostic(error.message),
+        provider_error: error.providerError || null,
+        provider_response: error.providerResponse || null
+      }));
+
       if (!error.retryable || !hasFallback) throw error;
     }
   }
