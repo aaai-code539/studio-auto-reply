@@ -53,7 +53,7 @@ test("runner rejects malformed and oversized responses", async () => {
 
   const oversized = createCodeRunner({
     url: "https://runner.example", token: "x",
-    fetchImpl: async () => response(200, "x".repeat(32001))
+    fetchImpl: async () => response(200, "x".repeat(220001))
   });
   await assert.rejects(oversized({ language: "javascript", code: "1" }), /size limit/);
 });
