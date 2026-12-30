@@ -287,7 +287,13 @@ async function handleRequest(request, response) {
       event: "request_error",
       request_id: id,
       status: statusCode,
-      message: error.message
+      message: error.message,
+      ...(error.provider ? { provider: error.provider } : {}),
+      ...(error.providerModel ? { provider_model: error.providerModel } : {}),
+      ...(Number.isInteger(error.providerStatus)
+        ? { provider_status: error.providerStatus }
+        : {}),
+      ...(error.providerError ? { provider_error: error.providerError } : {})
     }));
     sendJson(response, statusCode, {
       error: {
