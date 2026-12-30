@@ -178,3 +178,49 @@ test("agent reads and writes supplied workspace files", async () => {
   assert.equal(result.agent.workspace.files["src/math.js"], "module.exports = (a, b) => a + b;");
   assert.deepEqual(result.agent.toolCalls.map((call) => call.tool), ["workspace_read", "workspace_write"]);
 });
+
+
+test("agent executes JavaScript through the injected isolated runner", async () => {
+  let calls = 0;
+  const result = await runAgent({
+    requiredTools: ["code_execute"],
+    executeCode: async (input) => {
+      assert.deepEqual(input, { language: "javascript", code: "console.log(42)" });
+      return { stdout: "42\\n", stderr: "", exitCode: 0, timedOut: false, durationMs: 4 };
+    },
+    messages: [{ role: "user", content: "Run this code." }],
+    complete: async () => {
+      calls += 1;
+      if (calls === 1) {
+        return {
+          content: JSON.stringify({
+            tool: "code_execute",
+            input: { language: "javascript", code: "console.log(42)" }
+          }),
+          usage: null
+        };
+      }
+      return { content: JSON.stringify({ final: "Output: 42" }), usage: null };
+    }
+  });
+  assert.equal(result.content, "Output: 42");
+  assert.equal(result.agent.toolCalls[0].tool, "code_execute");
+  assert.equal(result.agent.toolCalls[0].result.exitCode, 0);
+});
+
+test("agent fails closed when the isolated runner is not injected", async () => {
+  await assert.rejects(
+    runAgent({
+      requiredTools: ["code_execute"],
+      messages: [{ role: "user", content: "Run code." }],
+      complete: async () => ({
+        content: JSON.stringify({
+          tool: "code_execute",
+          input: { language: "javascript", code: "1 + 1" }
+        }),
+        usage: null
+      })
+    }),
+    /not configured/
+  );
+});
