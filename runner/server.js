@@ -65,7 +65,31 @@ function killContainer(name) {
   });
 }
 
-function executeJavaScript(code) {
+function createWorkspaceBootstrap(input) {
+  const encoded = Buffer.from(JSON.stringify(input)).toString("base64");
+  return [
+    'const fs = require("node:fs");',
+    'const path = require("node:path");',
+    'const { spawnSync } = require("node:child_process");',
+    'const payload = JSON.parse(Buffer.from("' + encoded + '", "base64").toString("utf8"));',
+    'const root = "/tmp/studio-workspace";',
+    'for (const [relativePath, content] of Object.entries(payload.files)) {',
+    '  const destination = path.resolve(root, relativePath);',
+    '  if (!destination.startsWith(root + path.sep)) throw new Error("Invalid workspace path.");',
+    '  fs.mkdirSync(path.dirname(destination), { recursive: true });',
+    '  fs.writeFileSync(destination, content, { encoding: "utf8", flag: "wx" });',
+    '}',
+    'const entrypoint = path.resolve(root, payload.entrypoint);',
+    'const args = payload.mode === "test" ? ["--test", entrypoint] : [entrypoint];',
+    'const result = spawnSync(process.execPath, args, { cwd: root, encoding: "utf8", timeout: 6000, maxBuffer: 16000, env: { PATH: process.env.PATH, NODE_OPTIONS: "--max-old-space-size=96" } });',
+    'process.stdout.write(String(result.stdout || "").slice(0, 16000));',
+    'process.stderr.write(String(result.stderr || "").slice(0, 16000));',
+    'if (result.error && result.error.code === "ETIMEDOUT") { process.stderr.write("\\nExecution timed out."); process.exitCode = 124; }',
+    'else { process.exitCode = Number.isInteger(result.status) ? result.status : 1; }'
+  ].join("\n");
+}
+
+function executeJavaScript(code, workspaceInput = null) {
   return new Promise((resolve, reject) => {
     const name = `studio-job-${crypto.randomUUID()}`;
     const args = [
@@ -101,7 +125,7 @@ function executeJavaScript(code) {
         stdout,
         stderr,
         exitCode: Number.isInteger(code) ? code : 1,
-        timedOut,
+        timedOut: timedOut || code === 124,
         durationMs: Date.now() - startedAt
       });
     };
@@ -146,7 +170,7 @@ function executeJavaScript(code) {
     child.stdin.once("error", (error) => {
       console.warn(JSON.stringify({ event: "container_stdin_closed", message: error.message }));
     });
-    child.stdin.end(code);
+    child.stdin.end(workspaceInput ? createWorkspaceBootstrap(workspaceInput) : code);
   });
 }
 
