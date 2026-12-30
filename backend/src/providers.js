@@ -1,7 +1,68 @@
 const RETRYABLE_STATUS = new Set([408, 409, 425, 429]);
+const MAX_DIAGNOSTIC_LENGTH = 300;
 
 function isRetryableStatus(status) {
   return RETRYABLE_STATUS.has(status) || status >= 500;
+}
+
+function sanitizeDiagnostic(value, maxLength = 160) {
+  if (typeof value !== "string") return null;
+  const normalized = value.replace(/[\r\n\t]+/g, " ").trim();
+  if (!normalized) return null;
+  return normalized.slice(0, maxLength);
+}
+
+function redactProviderMessage(message, provider, payload) {
+  let safeMessage = message;
+  const sensitiveValues = [
+    provider.apiKey,
+    ...(Array.isArray(payload?.messages)
+      ? payload.messages.map((item) => item?.content)
+      : [])
+  ];
+
+  for (const value of sensitiveValues) {
+    if (typeof value === "string" && value.length >= 4) {
+      safeMessage = safeMessage.split(value).join("[REDACTED]");
+    }
+  }
+
+  return sanitizeDiagnostic(
+    safeMessage
+      .replace(/\bBearer\s+[^\s"'\x60,;]+/gi, "Bearer [REDACTED]")
+      .replace(/\b(?:sk-[A-Za-z0-9_-]{12,}|gsk_[A-Za-z0-9_-]{12,}|sk-or-v1-[A-Za-z0-9_-]{12,})\b/gi, "[REDACTED]"),
+    MAX_DIAGNOSTIC_LENGTH
+  );
+}
+
+function extractProviderError(data, provider, payload) {
+  const nestedError = data?.error;
+  const details = nestedError && typeof nestedError === "object" && !Array.isArray(nestedError)
+    ? nestedError
+    : data;
+  const result = {};
+
+  for (const field of ["type", "code", "param"]) {
+    const value = details?.[field];
+    if (typeof value === "string" || typeof value === "number") {
+      const normalized = sanitizeDiagnostic(String(value), 120);
+      if (normalized) result[field] = normalized;
+    }
+  }
+
+  const rawMessage = typeof details?.message === "string"
+    ? details.message
+    : typeof nestedError === "string"
+      ? nestedError
+      : typeof data?.message === "string"
+        ? data.message
+        : null;
+  const safeMessage = rawMessage
+    ? redactProviderMessage(rawMessage, provider, payload)
+    : null;
+
+  if (safeMessage) result.message = safeMessage;
+  return Object.keys(result).length > 0 ? result : null;
 }
 
 async function requestProvider(provider, payload, timeoutMs) {
@@ -35,6 +96,9 @@ async function requestProvider(provider, payload, timeoutMs) {
       const error = new Error("Provider returned invalid JSON.", { cause });
       error.retryable = response.status >= 500;
       error.statusCode = 502;
+      error.provider = provider.name;
+      error.providerModel = provider.model;
+      error.providerStatus = response.status;
       throw error;
     }
 
@@ -42,6 +106,10 @@ async function requestProvider(provider, payload, timeoutMs) {
       const error = new Error(`Provider request failed with HTTP ${response.status}.`);
       error.retryable = isRetryableStatus(response.status);
       error.statusCode = response.status >= 500 ? 502 : response.status;
+      error.provider = provider.name;
+      error.providerModel = provider.model;
+      error.providerStatus = response.status;
+      error.providerError = extractProviderError(data, provider, payload);
       throw error;
     }
 
