@@ -3,7 +3,7 @@ const MAX_TOOL_INPUT_CHARS = 8000;
 
 const TOOL_GUIDE = [
   "You are operating in agent mode.",
-  "You may either return a final answer as JSON {\\"final\\":\\"...\\"} or request one tool as JSON {\\"tool\\":\\"calculator\\",\\"input\\":{\\"operation\\":\\"add|subtract|multiply|divide\\",\\"a\\":number,\\"b\\":number}} or {\\"tool\\":\\"code_analysis\\",\\"input\\":{\\"code\\":\\"...\\"}}.",
+  'You may return JSON {"final":"..."} or request a tool as {"tool":"calculator","input":{"operation":"add|subtract|multiply|divide","a":number,"b":number}} or {"tool":"code_analysis","input":{"code":"..."}}.',
   "Return exactly one JSON object and no markdown fences.",
   "Use tools only when they materially help. Never claim code was executed."
 ].join(" ");
