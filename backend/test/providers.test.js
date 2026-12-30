@@ -4,8 +4,10 @@ const { completeWithFallback } = require("../src/providers");
 
 test("provider 400 keeps safe diagnostics, redacts secrets, and does not retry", async (t) => {
   let calls = 0;
-  t.mock.method(globalThis, "fetch", async () => {
+  let sentBody;
+  t.mock.method(globalThis, "fetch", async (_url, options) => {
     calls += 1;
+    sentBody = JSON.parse(options.body);
     return new Response(JSON.stringify({
       error: {
         type: "invalid_request_error",
@@ -35,7 +37,8 @@ test("provider 400 keeps safe diagnostics, redacts secrets, and does not retry",
         apiKey: "fallback-secret"
       }
     ], {
-      messages: [{ role: "user", content: "user-private-prompt" }]
+      messages: [{ role: "user", content: "user-private-prompt" }],
+      agent: true
     }, 1000);
   } catch (error) {
     caughtError = error;
@@ -56,4 +59,5 @@ test("provider 400 keeps safe diagnostics, redacts secrets, and does not retry",
   assert.equal(JSON.stringify(caughtError.providerError).includes("gsk_test_secret_123456789"), false);
   assert.equal(JSON.stringify(caughtError.providerError).includes("user-private-prompt"), false);
   assert.equal(calls, 1);
+  assert.equal(Object.hasOwn(sentBody, "agent"), false);
 });
