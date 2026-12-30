@@ -61,3 +61,104 @@ test("provider 400 keeps safe diagnostics, redacts secrets, and does not retry",
   assert.equal(calls, 1);
   assert.equal(Object.hasOwn(sentBody, "agent"), false);
 });
+
+test("empty assistant content retries the next provider and accepts text content parts", async (t) => {
+  let calls = 0;
+  t.mock.method(globalThis, "fetch", async (url) => {
+    calls += 1;
+    if (String(url).includes("provider.example")) {
+      return new Response(JSON.stringify({
+        choices: [{
+          message: {
+            role: "assistant",
+            content: null,
+            reasoning: "private reasoning must not be logged"
+          },
+          finish_reason: "length"
+        }]
+      }), {
+        status: 200,
+        headers: { "content-type": "application/json" }
+      });
+    }
+    return new Response(JSON.stringify({
+      choices: [{
+        message: {
+          role: "assistant",
+          content: [{ type: "text", text: "fallback answer" }]
+        },
+        finish_reason: "stop"
+      }],
+      usage: { prompt_tokens: 8, completion_tokens: 3, total_tokens: 11 }
+    }), {
+      status: 200,
+      headers: { "content-type": "application/json" }
+    });
+  });
+
+  const result = await completeWithFallback([
+    {
+      name: "groq",
+      model: "openai/gpt-oss-120b",
+      endpoint: "https://provider.example/v1/chat/completions",
+      apiKey: "groq-secret"
+    },
+    {
+      name: "openrouter",
+      model: "test/fallback",
+      endpoint: "https://fallback.example/v1/chat/completions",
+      apiKey: "router-secret"
+    }
+  ], {
+    messages: [{ role: "user", content: "Calculate 2 times 3." }]
+  }, 1000);
+
+  assert.equal(result.content, "fallback answer");
+  assert.equal(result.provider, "openrouter");
+  assert.equal(result.finishReason, "stop");
+  assert.equal(calls, 2);
+});
+
+test("empty assistant response records only safe response-shape metadata", async (t) => {
+  t.mock.method(globalThis, "fetch", async () => new Response(JSON.stringify({
+    choices: [{
+      message: {
+        role: "assistant",
+        content: null,
+        reasoning: "private reasoning must not be logged",
+        tool_calls: []
+      },
+      finish_reason: "length"
+    }]
+  }), {
+    status: 200,
+    headers: { "content-type": "application/json" }
+  }));
+
+  let caughtError;
+  try {
+    await completeWithFallback([{
+      name: "groq",
+      model: "openai/gpt-oss-120b",
+      endpoint: "https://provider.example/v1/chat/completions",
+      apiKey: "groq-secret"
+    }], {
+      messages: [{ role: "user", content: "Private prompt text." }]
+    }, 1000);
+  } catch (error) {
+    caughtError = error;
+  }
+
+  assert.ok(caughtError instanceof Error);
+  assert.equal(caughtError.retryable, true);
+  assert.equal(caughtError.provider, "groq");
+  assert.equal(caughtError.providerModel, "openai/gpt-oss-120b");
+  assert.equal(caughtError.providerStatus, 200);
+  assert.equal(caughtError.providerResponse.finishReason, "length");
+  assert.equal(caughtError.providerResponse.reasoningPresent, true);
+  assert.equal(caughtError.providerResponse.toolCallCount, 0);
+  assert.equal(
+    JSON.stringify(caughtError.providerResponse).includes("private reasoning"),
+    false
+  );
+});
