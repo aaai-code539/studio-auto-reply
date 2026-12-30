@@ -84,3 +84,60 @@ test("agent stops after the configured step limit", async () => {
     /step limit/
   );
 });
+
+
+test("required tools reject premature final answers and execute before final", async () => {
+  let calls = 0;
+  const result = await runAgent({
+    requiredTools: ["calculator"],
+    messages: [{ role: "user", content: "Calculate 12345 times 6789." }],
+    complete: async () => {
+      calls += 1;
+      if (calls === 1) {
+        return { content: JSON.stringify({ final: "83,810,205" }), usage: null };
+      }
+      if (calls === 2) {
+        return {
+          content: JSON.stringify({
+            tool: "calculator",
+            input: { operation: "multiply", a: 12345, b: 6789 }
+          }),
+          usage: null
+        };
+      }
+      return { content: JSON.stringify({ final: "83,810,205" }), usage: null };
+    }
+  });
+
+  assert.equal(result.content, "83,810,205");
+  assert.equal(result.agent.steps, 3);
+  assert.deepEqual(result.agent.toolCalls, [
+    { tool: "calculator", result: { value: 83810205 } }
+  ]);
+});
+
+test("required tools fail closed when not called before the step limit", async () => {
+  await assert.rejects(
+    runAgent({
+      requiredTools: ["calculator"],
+      maxSteps: 2,
+      messages: [{ role: "user", content: "Calculate." }],
+      complete: async () => ({
+        content: JSON.stringify({ final: "done" }),
+        usage: null
+      })
+    }),
+    /step limit/
+  );
+});
+
+test("agent rejects unknown required tools", async () => {
+  await assert.rejects(
+    runAgent({
+      requiredTools: ["shell"],
+      messages: [{ role: "user", content: "Run a command." }],
+      complete: async () => ({ content: JSON.stringify({ final: "no" }), usage: null })
+    }),
+    /allowlisted/
+  );
+});
