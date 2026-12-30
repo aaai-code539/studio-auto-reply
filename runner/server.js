@@ -200,12 +200,40 @@ async function handle(request, response) {
   try {
     const body = await readJson(request);
     if (!body || typeof body !== "object" || Array.isArray(body) ||
-        body.language !== "javascript" || typeof body.code !== "string" ||
-        body.code.length < 1 || body.code.length > MAX_CODE_CHARS) {
-      sendJson(response, 400, { error: "Only JavaScript source up to 20000 characters is supported." });
+        body.language !== "javascript") {
+      sendJson(response, 400, { error: "Invalid JavaScript execution request." });
       return;
     }
-    const result = await executeJavaScript(body.code);
+    const keys = Object.keys(body).sort().join(",");
+    let result;
+    if (keys === "code,language" && typeof body.code === "string" &&
+        body.code.length >= 1 && body.code.length <= MAX_CODE_CHARS) {
+      result = await executeJavaScript(body.code);
+    } else if (keys === "entrypoint,files,language,mode" &&
+        body.files && typeof body.files === "object" && !Array.isArray(body.files) &&
+        Object.keys(body.files).length >= 1 && Object.keys(body.files).length <= 30 &&
+        typeof body.entrypoint === "string" && ["script", "test"].includes(body.mode)) {
+      let totalChars = 0;
+      let validFiles = true;
+      for (const [filePath, content] of Object.entries(body.files)) {
+        if (!filePath || filePath.length > 240 || filePath.startsWith("/") ||
+            filePath.includes("\\") || filePath.split("/").some((part) => !part || part === "." || part === "..") ||
+            typeof content !== "string" || content.length > 50000) {
+          validFiles = false;
+          break;
+        }
+        totalChars += content.length;
+      }
+      if (!validFiles || totalChars > 300000 ||
+          !Object.prototype.hasOwnProperty.call(body.files, body.entrypoint)) {
+        sendJson(response, 400, { error: "Workspace exceeds its limits or contains an invalid entrypoint." });
+        return;
+      }
+      result = await executeJavaScript("", body);
+    } else {
+      sendJson(response, 400, { error: "Invalid JavaScript execution request." });
+      return;
+    }
     sendJson(response, 200, result);
   } catch (error) {
     if (Number.isInteger(error.statusCode)) {
