@@ -167,27 +167,24 @@ async function handle(request, response) {
     return;
   }
 
-  let body;
-  try {
-    body = await readJson(request);
-  } catch (error) {
-    sendJson(response, error.statusCode || 400, { error: error.message });
-    return;
-  }
-  if (!body || typeof body !== "object" || Array.isArray(body) ||
-      body.language !== "javascript" || typeof body.code !== "string" ||
-      body.code.length < 1 || body.code.length > MAX_CODE_CHARS) {
-    sendJson(response, 400, { error: "Only JavaScript source up to 20000 characters is supported." });
-    return;
-  }
-
   state.activeJobs += 1;
   try {
+    const body = await readJson(request);
+    if (!body || typeof body !== "object" || Array.isArray(body) ||
+        body.language !== "javascript" || typeof body.code !== "string" ||
+        body.code.length < 1 || body.code.length > MAX_CODE_CHARS) {
+      sendJson(response, 400, { error: "Only JavaScript source up to 20000 characters is supported." });
+      return;
+    }
     const result = await executeJavaScript(body.code);
     sendJson(response, 200, result);
   } catch (error) {
-    console.error(JSON.stringify({ event: "execution_error", message: error.message }));
-    sendJson(response, 503, { error: "Execution environment unavailable." });
+    if (Number.isInteger(error.statusCode)) {
+      sendJson(response, error.statusCode, { error: error.message });
+    } else {
+      console.error(JSON.stringify({ event: "execution_error", message: error.message }));
+      sendJson(response, 503, { error: "Execution environment unavailable." });
+    }
   } finally {
     state.activeJobs -= 1;
   }
