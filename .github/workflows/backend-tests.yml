@@ -31,3 +31,5 @@ jobs:
       - run: node --check src/server.js
       - run: node --check ../runner/server.js
       - run: node --check src/runner.js
+      - run: node --check src/job-queue.js
+      - run: node --check ../worker/termux-worker.js
