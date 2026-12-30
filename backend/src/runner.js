@@ -47,7 +47,7 @@ function createCodeRunner({ url, token, timeoutMs = 10000, fetchImpl = fetch }) 
     const isWorkspace = Object.keys(input).sort().join(",") === "entrypoint,files,language,mode";
     if (isSnippet && (typeof input.code !== "string" || input.code.length < 1 ||
         input.code.length > MAX_CODE_CHARS)) {
-      throw createRunnerError("JavaScript code must contain 1 to 20000 characters.", 400);
+      throw createRunnerError("Only JavaScript code between 1 and 20000 characters is supported.", 400);
     }
     if (isWorkspace) {
       if (!input.files || typeof input.files !== "object" || Array.isArray(input.files) ||
