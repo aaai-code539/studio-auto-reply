@@ -8,6 +8,7 @@
   },
   "scripts": {
     "start": "node src/server.js",
-    "test": "node --test"
+    "test": "node --test",
+    "benchmark:nexus99": "node benchmarks/nexus99-run.js"
   }
 }
