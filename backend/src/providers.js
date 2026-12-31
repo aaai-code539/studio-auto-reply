@@ -156,6 +156,14 @@ async function requestProvider(provider, payload, timeoutMs) {
       const error = new Error(`Provider request failed with HTTP ${response.status}.`);
       // A provider-specific JSON generation failure can be recovered by the next configured provider.
       error.providerError = extractProviderError(data, provider, payload);
+      if (error.providerError?.code === "tool_use_failed") {
+        const failedGeneration = typeof data.failed_generation === "string"
+          ? data.failed_generation
+          : typeof data.error?.failed_generation === "string"
+            ? data.error.failed_generation
+            : null;
+        if (failedGeneration) error.failedGeneration = failedGeneration;
+      }
       error.retryable = isRetryableStatus(response.status) ||
         ["json_validate_failed", "tool_use_failed"].includes(error.providerError?.code);
       error.statusCode = response.status >= 500 ? 502 : response.status;

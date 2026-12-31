@@ -22,3 +22,15 @@ test("Code-X prompt enforces evidence-based engineering and verification", () =>
     assert.ok(prompt.includes(requirement), `Missing Code-X requirement: ${requirement}`);
   }
 });
+
+test("Code-X defaults to concise answers without omitting required engineering work", () => {
+  const prompt = SYSTEM_PROMPTS["studio-code-x"];
+  for (const requirement of [
+    "기본적으로 짧고 직접적으로",
+    "단순 질문은 1~3문장",
+    "전체 파일 내용을 답변에 중복 출력하지 말고",
+    "필수 코드·오류 처리·테스트를 생략하지 마라"
+  ]) {
+    assert.ok(prompt.includes(requirement), `Missing concise-response requirement: ${requirement}`);
+  }
+});

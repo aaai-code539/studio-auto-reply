@@ -163,7 +163,38 @@ async function runAgent({ messages, complete, requiredTools = [], workspace = nu
   let allUsageReported = true;
 
   for (let step = 0; step < maxSteps; step += 1) {
-    const result = await complete(conversation);
+    let result;
+    try {
+      result = await complete(conversation);
+    } catch (error) {
+      if (error?.providerError?.code !== "tool_use_failed" ||
+          typeof error.failedGeneration !== "string") {
+        throw error;
+      }
+
+      let recoveredInstruction;
+      try {
+        recoveredInstruction = parseAgentMessage(error.failedGeneration);
+      } catch {
+        throw error;
+      }
+
+      if (!hasExactKeys(recoveredInstruction, ["tool", "input"]) ||
+          typeof recoveredInstruction.tool !== "string" ||
+          !recoveredInstruction.input ||
+          typeof recoveredInstruction.input !== "object" ||
+          Array.isArray(recoveredInstruction.input)) {
+        throw error;
+      }
+
+      result = {
+        content: error.failedGeneration,
+        usage: null,
+        provider: error.provider,
+        providerModel: error.providerModel,
+        finishReason: "tool_calls"
+      };
+    }
     if (result.usage) {
       usageTotals.prompt_tokens += Number(result.usage.prompt_tokens) || 0;
       usageTotals.completion_tokens += Number(result.usage.completion_tokens) || 0;

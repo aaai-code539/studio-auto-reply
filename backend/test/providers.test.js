@@ -340,3 +340,42 @@ test("Groq tool-use parsing failure falls back to the next provider", async (t) 
   assert.equal(JSON.parse(result.content).tool, "code_analysis");
   assert.equal(calls.length, 2);
 });
+
+
+test("Groq tool-use failure preserves failed_generation for agent recovery", async (t) => {
+  const failedGeneration = JSON.stringify({
+    tool: "workspace_list",
+    input: {}
+  });
+  t.mock.method(globalThis, "fetch", async () => new Response(JSON.stringify({
+    error: {
+      type: "invalid_request_error",
+      code: "tool_use_failed",
+      message: "Tool choice is none, but model called a tool"
+    },
+    failed_generation: failedGeneration
+  }), {
+    status: 400,
+    headers: { "content-type": "application/json" }
+  }));
+
+  let caughtError;
+  try {
+    await completeWithFallback([{
+      name: "groq",
+      model: "openai/gpt-oss-120b",
+      endpoint: "https://provider.example/v1/chat/completions",
+      apiKey: "groq-secret"
+    }], {
+      agent: true,
+      messages: [{ role: "user", content: "List workspace files." }]
+    }, 1000);
+  } catch (error) {
+    caughtError = error;
+  }
+
+  assert.ok(caughtError instanceof Error);
+  assert.equal(caughtError.providerError.code, "tool_use_failed");
+  assert.equal(caughtError.failedGeneration, failedGeneration);
+  assert.equal(JSON.stringify(caughtError.providerError).includes(failedGeneration), false);
+});
