@@ -98,8 +98,8 @@ function buildProviderRequestBody(provider, payload) {
     model: provider.model
   };
 
-  // Groq GPT-OSS uses include_reasoning, not reasoning_format.
-  // Keep private reasoning out of the chat response while requesting deliberate reasoning effort.
+  // Exclude private reasoning from the response; include_reasoning and reasoning_format are mutually exclusive.
+  // Keep deliberate reasoning effort enabled for the final answer.
   if (provider.name === "groq" && provider.model.startsWith("openai/gpt-oss-")) {
     body.include_reasoning = false;
     body.reasoning_effort = ["low", "medium", "high"].includes(provider.reasoningEffort)
