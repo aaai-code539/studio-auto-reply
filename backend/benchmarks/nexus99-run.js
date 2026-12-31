@@ -126,7 +126,7 @@ function extractCodeBlocks(content) {
 
 function evaluateChecks(testCase, content) {
   return testCase.checks.map(([name, pattern]) => {
-    if (name === "ES5 function/var") {
+    if (name === "ES5 함수/var") {
       return { name, passed: content.includes("var ") && content.includes("function") };
     }
     if (name === "금지 구문 미사용") {
