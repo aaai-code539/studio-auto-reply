@@ -1,6 +1,6 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { resolveRoute, resolveTaskMode, buildProviderOrder } = require("../src/routing");
+const { resolveRoute, resolveTaskMode, resolveProviderRoute, buildProviderOrder } = require("../src/routing");
 const { isRetryableStatus } = require("../src/providers");
 const { loadConfig } = require("../src/config");
 
@@ -107,4 +107,12 @@ test("Nexus-99 rejects invalid task mode values", () => {
     () => resolveTaskMode(true, [{ role: "user", content: "hello" }]),
     (error) => error.statusCode === 400
   );
+});
+
+
+test("Nexus-99 maps coding tasks to Code-X providers but keeps debate on reasoning providers", () => {
+  assert.equal(resolveProviderRoute("nexus", "coding"), "code");
+  assert.equal(resolveProviderRoute("nexus", "debate"), "nexus");
+  assert.equal(resolveProviderRoute("nexus", "general"), "nexus");
+  assert.equal(resolveProviderRoute("code", "general"), "code");
 });
