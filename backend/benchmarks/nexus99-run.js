@@ -237,11 +237,27 @@ async function runCase(testCase) {
 }
 
 async function main() {
+  const caseArgIndex = process.argv.indexOf("--case");
+  const selectedCaseId =
+    caseArgIndex >= 0 ? process.argv[caseArgIndex + 1] : null;
+
+  if (caseArgIndex >= 0 && (!selectedCaseId || selectedCaseId.startsWith("--"))) {
+    throw new Error("Usage: npm run benchmark:nexus99 -- --case <case-id>");
+  }
+
+  const selectedCases = selectedCaseId
+    ? cases.filter((testCase) => testCase.id === selectedCaseId)
+    : cases;
+
+  if (selectedCases.length === 0) {
+    throw new Error(`Unknown benchmark case: ${selectedCaseId}`);
+  }
+
   assertEnvironment();
   const modelIds = await verifyModelList();
   process.stdout.write("Models endpoint: " + modelIds.join(", ") + "\n");
   const results = [];
-  for (const testCase of cases) {
+  for (const testCase of selectedCases) {
     process.stdout.write(`Running ${testCase.id}... `);
     try {
       const result = await runCase(testCase);
@@ -277,7 +293,9 @@ async function main() {
   process.stdout.write(`Report: ${outputPath}\n`);
   process.stdout.write(`Structural score: ${summary.totals.passed_checks}/${summary.totals.total_checks}\n`);
 
-  if (summary.totals.successful_requests !== cases.length) process.exitCode = 1;
+  if (summary.totals.successful_requests !== selectedCases.length) {
+    process.exitCode = 1;
+  }
 }
 
 main().catch((error) => {
