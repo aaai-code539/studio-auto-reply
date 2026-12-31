@@ -42,6 +42,16 @@ npm start
 
 Send `Authorization: Bearer YOUR_STUDIO_API_TOKEN`.
 
+For a KakaoTalk MessengerBot/OpenAI-compatible client, use:
+
+- Base URL: `https://studio-nexus-gateway.onrender.com/v1`
+- Chat endpoint: `https://studio-nexus-gateway.onrender.com/v1/chat/completions`
+- API key: the client token stored as Render's `STUDIO_API_TOKEN` (the local copy may be read from `$HOME/.studio-api-token`)
+- Model: `Studio Nexus-99`
+- Streaming: `false` for this gateway version
+
+Do not place `GROQ_API_KEY` or `OPENROUTER_API_KEY` in the Android app or MessengerBot script; only the STUDIO client token belongs in the client.
+
 Supported model IDs (case-insensitive; spaces, underscores, and hyphens are normalized):
 
 | Display model | Canonical ID | Primary | Fallback |
