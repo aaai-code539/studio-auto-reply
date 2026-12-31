@@ -71,7 +71,7 @@ const cases = [
       "중복 전역 선언을 피하고, 이벤트 객체에서 메시지와 방 이름을 안전하게 읽어라. API2에서 실제 존재한다고 확인하지 못한 메서드를 지어내지 마라. 모르는 API 표면은 가정이라고 표시하라."
     ].join("\n"),
     checks: [
-      ["ES5 함수/var", /\bvar\b/.test && /function/.test ? /\bvar\b/ : /\bvar\b/],
+      ["ES5 함수/var", null],
       ["핑 명령 처리", /핑|PONG/i],
       ["통계 명령 처리", /통계|count|total/i],
       ["금지 구문 미사용", null]
