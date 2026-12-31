@@ -96,7 +96,7 @@ function extractCodeBlocks(content) {
 function evaluateChecks(testCase, content) {
   return testCase.checks.map(([name, pattern]) => {
     if (name === "ES5 function/var") {
-      return { name, passed: /\\bvar\\b/.test(content) && /\\bfunction\\b/.test(content) };
+      return { name, passed: content.includes("var ") && content.includes("function") };
     }
     if (name === "금지 구문 미사용") {
       const blocks = extractCodeBlocks(content);
