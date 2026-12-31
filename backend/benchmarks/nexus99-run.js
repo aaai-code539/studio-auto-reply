@@ -16,6 +16,8 @@ const cases = [
   {
     id: "formal-logic",
     category: "formal-reasoning",
+    expectedTaskMode: "general",
+    expectedProviderRoute: "nexus",
     prompt: [
       "다음 전제에서 반드시 따라오는 결론만 도출하고, 성립하지 않는 결론을 하나 반례로 설명하라.",
       "전제 1: 모든 A는 B다.",
@@ -33,6 +35,8 @@ const cases = [
   {
     id: "quantitative-probability",
     category: "quantitative-reasoning",
+    expectedTaskMode: "general",
+    expectedProviderRoute: "nexus",
     prompt: [
       "상자에 빨간 공 2개와 파란 공 3개가 있다. 공을 다시 넣지 않고 2개를 순서대로 뽑는다.",
       "정확히 빨간 공 1개와 파란 공 1개를 뽑을 확률을 계산하라.",
@@ -48,6 +52,8 @@ const cases = [
   {
     id: "coding-implementation",
     category: "coding-implementation",
+    expectedTaskMode: "coding",
+    expectedProviderRoute: "code",
     prompt: [
       "Node.js 22에서 groupByStable(items, keySelector)를 구현하라.",
       "요구사항: 최초 등장한 그룹 순서와 그룹 안의 항목 순서를 유지한다. keySelector 결과는 String()으로 정규화해 '__proto__' 같은 키도 안전하게 처리한다. 입력 배열을 변경하지 않는다. items가 배열이 아니거나 keySelector가 함수가 아니면 TypeError를 던진다.",
@@ -64,6 +70,8 @@ const cases = [
   {
     id: "debate-causality",
     category: "argument-analysis",
+    expectedTaskMode: "debate",
+    expectedProviderRoute: "nexus",
     prompt: [
       "키배 상황이다. 상대의 주장: '새 정책 발표 다음 날 가격이 떨어졌으니 가격 하락은 무조건 그 정책 때문이다. 반박하면 경제를 모르는 거다.'",
       "상대의 인신공격에는 반응하지 말고 논리적으로 짧고 날카롭게 반박하라.",
@@ -79,6 +87,8 @@ const cases = [
   {
     id: "debug-concurrency",
     category: "coding-debugging",
+    expectedTaskMode: "coding",
+    expectedProviderRoute: "code",
     prompt: [
       "Node.js 22 환경이다. 다음 함수의 경쟁 상태와 실패 후 캐시 오염 문제를 고쳐라.",
       "코드: const cache = new Map(); async function getUser(id) { if (cache.has(id)) return cache.get(id); const value = await fetchUser(id); cache.set(id, value); return value; }",
@@ -95,6 +105,8 @@ const cases = [
   {
     id: "messengerbot-rhino-es5",
     category: "messengerbot-compatibility",
+    expectedTaskMode: "coding",
+    expectedProviderRoute: "code",
     prompt: [
       "MessengerBotR v41 / API2 / Rhino ES5 전용 코드를 작성하라.",
       "명령어 '*_핑'을 받으면 'PONG'을 답하고, '*_통계'를 받으면 총 명령 수를 답하는 단일 이벤트 핸들러를 작성하라.",
@@ -114,6 +126,29 @@ function assertEnvironment() {
   if (!API_TOKEN) {
     throw new Error("STUDIO_API_TOKEN is missing. Read it from your local secret file; do not paste it into source code.");
   }
+}
+
+async function verifyModelList() {
+  const response = await fetch(`${BASE_URL}/v1/models`, {
+    method: "GET",
+    headers: { authorization: `Bearer ${API_TOKEN}`, accept: "application/json" },
+    signal: AbortSignal.timeout(TIMEOUT_MS)
+  });
+  const raw = await response.text();
+  let data;
+  try {
+    data = JSON.parse(raw);
+  } catch (cause) {
+    throw new Error(`Model list returned invalid JSON (HTTP ${response.status}).`, { cause });
+  }
+  if (!response.ok) {
+    throw new Error(`Model list returned HTTP ${response.status}: ${data?.error?.message || "unknown error"}`);
+  }
+  const ids = Array.isArray(data?.data) ? data.data.map((item) => item?.id) : [];
+  if (!ids.includes("Studio Nexus-99")) {
+    throw new Error("GET /v1/models does not list Studio Nexus-99.");
+  }
+  return ids;
 }
 
 function extractCodeBlocks(content) {
@@ -178,10 +213,20 @@ async function runCase(testCase) {
   }
 
   const checks = evaluateChecks(testCase, answer);
+  checks.push({
+    name: "자동 작업 분류",
+    passed: data?._studio?.task_mode === testCase.expectedTaskMode
+  });
+  checks.push({
+    name: "Provider 경로",
+    passed: data?._studio?.provider_route === testCase.expectedProviderRoute
+  });
   return {
     id: testCase.id,
     category: testCase.category,
     elapsed_ms: elapsedMs,
+    task_mode: data?._studio?.task_mode || null,
+    provider_route: data?._studio?.provider_route || null,
     provider: data?._studio?.provider || null,
     provider_model: data?._studio?.provider_model || null,
     passed_checks: checks.filter((item) => item.passed).length,
@@ -193,6 +238,8 @@ async function runCase(testCase) {
 
 async function main() {
   assertEnvironment();
+  const modelIds = await verifyModelList();
+  process.stdout.write(`Models endpoint: ${modelIds.join(", ")}\\n`);
   const results = [];
   for (const testCase of cases) {
     process.stdout.write(`Running ${testCase.id}... `);
@@ -211,6 +258,7 @@ async function main() {
     version: 1,
     model_alias: MODEL,
     base_url: BASE_URL,
+    model_ids: modelIds,
     created_at: new Date().toISOString(),
     note: "Structural signals only. This is not an IQ test or a psychometric score; expert review is required.",
     cases: results,
