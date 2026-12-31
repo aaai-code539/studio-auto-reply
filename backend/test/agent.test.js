@@ -279,3 +279,57 @@ test("workspace execution rejects missing entrypoints", async () => {
     /entrypoint was not found/
   );
 });
+
+
+test("agent recovers Groq failed_generation and executes the recovered workspace tool", async () => {
+  const workspace = require("../src/workspace").createWorkspace({
+    "src/retry.js": "module.exports = {}; "
+  });
+  let calls = 0;
+  const result = await runAgent({
+    workspace,
+    requiredTools: ["workspace_list"],
+    messages: [{ role: "user", content: "Inspect workspace." }],
+    complete: async () => {
+      calls += 1;
+      if (calls === 1) {
+        const error = new Error("Provider request failed with HTTP 400.");
+        error.provider = "groq";
+        error.providerModel = "openai/gpt-oss-120b";
+        error.providerError = { code: "tool_use_failed" };
+        error.failedGeneration = JSON.stringify({
+          tool: "workspace_list",
+          input: {}
+        });
+        throw error;
+      }
+      return {
+        content: JSON.stringify({ final: "Workspace inspected." }),
+        usage: null,
+        provider: "groq",
+        providerModel: "openai/gpt-oss-120b"
+      };
+    }
+  });
+
+  assert.equal(result.content, "Workspace inspected.");
+  assert.deepEqual(result.agent.toolCalls.map((call) => call.tool), ["workspace_list"]);
+  assert.deepEqual(result.agent.workspace.changed, []);
+  assert.equal(calls, 2);
+});
+
+test("agent does not recover malformed or non-tool Groq failed_generation", async () => {
+  const error = new Error("Provider request failed.");
+  error.providerError = { code: "tool_use_failed" };
+  error.failedGeneration = JSON.stringify({ final: "skip required tools" });
+
+  await assert.rejects(
+    runAgent({
+      requiredTools: ["workspace_list"],
+      workspace: require("../src/workspace").createWorkspace({}),
+      messages: [{ role: "user", content: "Inspect workspace." }],
+      complete: async () => { throw error; }
+    }),
+    (caught) => caught === error
+  );
+});
