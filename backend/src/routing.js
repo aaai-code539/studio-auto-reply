@@ -5,8 +5,8 @@ const MODEL_ALIASES = Object.freeze({
 
 const CODE_MARKERS = Object.freeze([
   "```", "코드", "코딩", "프로그래밍", "함수", "클래스", "메서드",
-  "컴파일", "런타임", "디버깅", "버그", "오류", "에러", "구현",
-  "수정", "리팩터링", "테스트", "빌드", "스크립트", "javascript",
+  "컴파일", "런타임", "디버깅", "버그", "구현",
+  "리팩터링", "빌드", "스크립트", "api2", "sdk", "javascript",
   "typescript", "python", "node.js", "rhino", "messengerbot",
   "stack trace", "traceback", "syntaxerror", "referenceerror",
   "typeerror", "npm", "react", "android", "kotlin", "sql",
@@ -70,6 +70,13 @@ function resolveTaskMode(mode, messages) {
   return "general";
 }
 
+function resolveProviderRoute(requestedRoute, taskMode) {
+  if (requestedRoute === "code") return "code";
+  return requestedRoute === "nexus" && taskMode === "coding"
+    ? "code"
+    : requestedRoute;
+}
+
 function buildProviderOrder(route, config) {
   if (route === "code") {
     const order = [];
@@ -115,4 +122,4 @@ function buildProviderOrder(route, config) {
   return order;
 }
 
-module.exports = { resolveRoute, resolveTaskMode, buildProviderOrder };
+module.exports = { resolveRoute, resolveTaskMode, resolveProviderRoute, buildProviderOrder };
