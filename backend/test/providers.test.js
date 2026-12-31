@@ -389,6 +389,7 @@ test("Nexus-99 uses high GPT-OSS reasoning effort without exposing reasoning", (
     reasoningEffort: "high"
   }, {
     model: "studio-nexus-99",
+    task_mode: "coding",
     messages: [{ role: "user", content: "Refute the claim." }],
     max_tokens: 6000
   });
@@ -399,6 +400,7 @@ test("Nexus-99 uses high GPT-OSS reasoning effort without exposing reasoning", (
   assert.equal(Object.hasOwn(body, "max_tokens"), false);
   assert.equal(Object.hasOwn(body, "reasoning_format"), false);
   assert.equal(Object.hasOwn(body, "response_format"), false);
+  assert.equal(Object.hasOwn(body, "task_mode"), false);
 });
 
 test("GPT-OSS agent requests keep JSON mode and use supported reasoning fields", () => {
