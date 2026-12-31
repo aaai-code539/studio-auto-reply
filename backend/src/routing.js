@@ -7,7 +7,7 @@ function normalizeModelAlias(model) {
   return String(model || "")
     .trim()
     .toLowerCase()
-    .replace(/[\\s_]+/g, "-");
+    .replace(/[ _]+/g, "-");
 }
 
 function resolveRoute(model) {
