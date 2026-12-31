@@ -328,9 +328,8 @@ async function handleRequest(request, response) {
   try {
     const body = validatePayload(await readJson(request));
     const requestedRoute = resolveRoute(body.model);
-    const taskMode = requestedRoute === "code"
-      ? "coding"
-      : resolveTaskMode(body.task_mode, body.messages);
+    const requestedTaskMode = resolveTaskMode(body.task_mode, body.messages);
+    const taskMode = requestedRoute === "code" ? "coding" : requestedTaskMode;
     const providerRoute = requestedRoute === "nexus" && taskMode === "coding"
       ? "code"
       : requestedRoute;
