@@ -239,7 +239,7 @@ async function runCase(testCase) {
 async function main() {
   assertEnvironment();
   const modelIds = await verifyModelList();
-  process.stdout.write(`Models endpoint: ${modelIds.join(", ")}\\n`);
+  process.stdout.write("Models endpoint: " + modelIds.join(", ") + "\n");
   const results = [];
   for (const testCase of cases) {
     process.stdout.write(`Running ${testCase.id}... `);
