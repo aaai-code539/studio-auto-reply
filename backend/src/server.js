@@ -1,7 +1,7 @@
 const http = require("node:http");
 const crypto = require("node:crypto");
 const { loadConfig } = require("./config");
-const { resolveRoute, resolveTaskMode, buildProviderOrder } = require("./routing");
+const { resolveRoute, resolveTaskMode, resolveProviderRoute, buildProviderOrder } = require("./routing");
 const { completeWithFallback } = require("./providers");
 const { runAgent } = require("./agent");
 const { SYSTEM_PROMPTS } = require("./prompts");
@@ -330,9 +330,7 @@ async function handleRequest(request, response) {
     const requestedRoute = resolveRoute(body.model);
     const requestedTaskMode = resolveTaskMode(body.task_mode, body.messages);
     const taskMode = requestedRoute === "code" ? "coding" : requestedTaskMode;
-    const providerRoute = requestedRoute === "nexus" && taskMode === "coding"
-      ? "code"
-      : requestedRoute;
+    const providerRoute = resolveProviderRoute(requestedRoute, taskMode);
 
     // Keep the requested public model ID while selecting a task-specific upstream route.
     body.model = requestedRoute === "nexus" ? "studio-nexus-99" : "studio-code-x";
