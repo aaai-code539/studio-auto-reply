@@ -166,10 +166,14 @@ function validatePayload(body) {
     messages,
     required_tools: requiredTools,
     workspace: body.workspace === undefined ? null : body.workspace,
-    temperature: Number.isFinite(body.temperature) ? Math.min(2, Math.max(0, body.temperature)) : 0.7,
-    max_tokens: Number.isSafeInteger(body.max_tokens)
-      ? Math.min(4096, Math.max(1, body.max_tokens))
-      : agent ? 4096 : 1200,
+    temperature: Number.isFinite(body.temperature)
+      ? Math.min(2, Math.max(0, body.temperature))
+      : null,
+    max_tokens: Number.isSafeInteger(body.max_completion_tokens)
+      ? Math.min(8192, Math.max(1, body.max_completion_tokens))
+      : Number.isSafeInteger(body.max_tokens)
+        ? Math.min(8192, Math.max(1, body.max_tokens))
+        : 4096,
     agent,
     stream: false
   };
@@ -215,6 +219,32 @@ async function handleRequest(request, response) {
   const suppliedToken = authorization.startsWith("Bearer ")
     ? authorization.slice("Bearer ".length)
     : "";
+
+  if (request.method === "GET" && normalizedPath === "/v1/models") {
+    if (!safeTokenEqual(config.apiToken, suppliedToken)) {
+      sendJson(response, 401, { error: { message: "Unauthorized.", type: "authentication_error" } });
+      return;
+    }
+
+    sendJson(response, 200, {
+      object: "list",
+      data: [
+        {
+          id: "Studio Nexus-99",
+          object: "model",
+          created: 0,
+          owned_by: "STUDIO"
+        },
+        {
+          id: "Studio Code-X",
+          object: "model",
+          created: 0,
+          owned_by: "STUDIO"
+        }
+      ]
+    });
+    return;
+  }
 
   if (normalizedPath === "/internal/worker/jobs/next" && request.method === "GET") {
     if (!safeTokenEqual(config.workerToken, suppliedToken)) {
@@ -283,6 +313,12 @@ async function handleRequest(request, response) {
   try {
     const body = validatePayload(await readJson(request));
     const route = resolveRoute(body.model);
+
+    // Normalize display names such as "Studio Nexus-99" to the canonical internal alias.
+    body.model = route === "nexus" ? "studio-nexus-99" : "studio-code-x";
+    if (body.temperature === null) {
+      body.temperature = route === "nexus" ? 0.35 : 0.2;
+    }
 
     applySystemPrompt(body);
 
