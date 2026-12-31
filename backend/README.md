@@ -81,7 +81,7 @@ Code-X uses the exact `OPENROUTER_MODEL` configured by the operator; no provider
 
 ## Nexus-99 capability benchmark
 
-Run the debate, formal-logic, concurrent-debugging, and MessengerBot Rhino ES5 checks:
+Run the formal-logic, probability, debate, code-implementation, concurrent-debugging, and MessengerBot Rhino ES5 checks:
 
 ```sh
 cd ~/studio-auto-reply/backend
