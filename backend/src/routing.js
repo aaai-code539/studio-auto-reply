@@ -38,6 +38,12 @@ function resolveRoute(model) {
 }
 
 function resolveTaskMode(mode, messages) {
+  if (mode !== undefined && typeof mode !== "string") {
+    const error = new Error("task_mode must be a string.");
+    error.statusCode = 400;
+    throw error;
+  }
+
   const normalizedMode = typeof mode === "string" && mode.trim()
     ? mode.trim().toLowerCase()
     : "auto";
