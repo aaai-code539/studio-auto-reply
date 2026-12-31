@@ -34,3 +34,20 @@ test("Code-X defaults to concise answers without omitting required engineering w
     assert.ok(prompt.includes(requirement), `Missing concise-response requirement: ${requirement}`);
   }
 });
+
+
+test("Nexus-99 prompt covers rigorous debate and MessengerBot-safe coding", () => {
+  const prompt = SYSTEM_PROMPTS["studio-nexus-99"];
+  for (const requirement of [
+    "논쟁·키배",
+    "입증 책임",
+    "반례",
+    "근본 원인",
+    "경쟁 상태",
+    "Rhino ES5",
+    "실제 정답률",
+    "숨겨진 사적 추론 전문은 출력하지 말고"
+  ]) {
+    assert.ok(prompt.includes(requirement), `Missing Nexus-99 requirement: ${requirement}`);
+  }
+});
