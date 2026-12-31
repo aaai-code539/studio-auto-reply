@@ -1,6 +1,6 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { resolveRoute, buildProviderOrder } = require("../src/routing");
+const { resolveRoute, resolveTaskMode, buildProviderOrder } = require("../src/routing");
 const { isRetryableStatus } = require("../src/providers");
 const { loadConfig } = require("../src/config");
 
@@ -73,4 +73,38 @@ test("Nexus-99 uses its dedicated fallback without changing Code-X primary", () 
   assert.equal(codeProviders[1].reasoningEffort, "medium");
   assert.equal(nexusProviders[1].model, "openrouter/free");
   assert.equal(codeProviders[0].model, "vendor/code-model");
+});
+
+
+test("Nexus-99 auto-detects coding, debate, and general reasoning tasks", () => {
+  assert.equal(
+    resolveTaskMode("auto", [{ role: "user", content: "MessengerBotR v41 Rhino ES5 코드 작성해" }]),
+    "coding"
+  );
+  assert.equal(
+    resolveTaskMode("auto", [{ role: "user", content: "이 주장을 논리적으로 반박하고 반례를 들어줘" }]),
+    "debate"
+  );
+  assert.equal(
+    resolveTaskMode("auto", [{ role: "user", content: "비복원 추출 확률을 계산해줘" }]),
+    "general"
+  );
+});
+
+test("Nexus-99 explicit task mode overrides automatic detection", () => {
+  const messages = [{ role: "user", content: "이 코드를 수정해줘" }];
+  assert.equal(resolveTaskMode("debate", messages), "debate");
+  assert.equal(resolveTaskMode("coding", messages), "coding");
+  assert.equal(resolveTaskMode("general", messages), "general");
+});
+
+test("Nexus-99 rejects invalid task mode values", () => {
+  assert.throws(
+    () => resolveTaskMode("unsafe", [{ role: "user", content: "hello" }]),
+    (error) => error.statusCode === 400
+  );
+  assert.throws(
+    () => resolveTaskMode(true, [{ role: "user", content: "hello" }]),
+    (error) => error.statusCode === 400
+  );
 });
