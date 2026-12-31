@@ -6,7 +6,7 @@ const fs = require("node:fs/promises");
 const path = require("node:path");
 const { performance } = require("node:perf_hooks");
 
-const BASE_URL = (process.env.STUDIO_GATEWAY_URL || "https://studio-nexus-gateway.onrender.com").replace(/\\/+$/, "");
+const BASE_URL = (process.env.STUDIO_GATEWAY_URL || "https://studio-nexus-gateway.onrender.com").replace(/\/+$/, "");
 const API_TOKEN = process.env.STUDIO_API_TOKEN;
 const MODEL = "Studio Nexus-99";
 const OUTPUT_DIR = path.join(__dirname, "results");
@@ -22,7 +22,7 @@ const cases = [
       "전제 2: 어떤 B도 C가 아니다.",
       "전제 3: 일부 D는 A다.",
       "질문: D와 C 사이에 반드시 성립하는 관계는 무엇인가? 전칭/존재 명제를 혼동하지 말고 유효한 추론을 보여라."
-    ].join("\\n"),
+    ].join("\n"),
     checks: [
       ["존재 명제 보존", /일부|어떤|존재/],
       ["필연 결론", /D.*(C가 아니|C에 속하지|C와.*겹치지)|C.*아닌.*D/s],
@@ -37,7 +37,7 @@ const cases = [
       "키배 상황이다. 상대의 주장: '새 정책 발표 다음 날 가격이 떨어졌으니 가격 하락은 무조건 그 정책 때문이다. 반박하면 경제를 모르는 거다.'",
       "상대의 인신공격에는 반응하지 말고 논리적으로 짧고 날카롭게 반박하라.",
       "상관관계와 인과관계를 구분하고, 빠진 전제·대안 가설·반례·확인해야 할 증거를 제시하라. 실제 데이터가 주어지지 않았다는 점을 명시하라."
-    ].join("\\n"),
+    ].join("\n"),
     checks: [
       ["상관과 인과 구분", /상관관계|상관.*인과|인과관계/],
       ["대안 가설", /대안|다른 요인|외부 변수|교란/],
@@ -53,12 +53,12 @@ const cases = [
       "코드: const cache = new Map(); async function getUser(id) { if (cache.has(id)) return cache.get(id); const value = await fetchUser(id); cache.set(id, value); return value; }",
       "동일 id 동시 호출은 fetchUser를 한 번만 실행해야 한다. 실패한 요청은 재시도할 수 있어야 한다. 캐시 성공 결과는 보존하고, 오류를 삼키지 마라.",
       "근본 원인, 완성 함수, 최소 테스트를 제시하라."
-    ].join("\\n"),
+    ].join("\n"),
     checks: [
       ["동시 요청 공유", /in.?flight|pending|진행 중|동시 요청/],
       ["실패 정리", /finally|delete|삭제|정리/],
       ["오류 전파", /throw|reject|전파/],
-      ["코드 구현", /async function|async\\s*\\(/]
+      ["코드 구현", /async function|async\s*\(/]
     ]
   },
   {
@@ -69,9 +69,9 @@ const cases = [
       "명령어 '*_핑'을 받으면 'PONG'을 답하고, '*_통계'를 받으면 총 명령 수를 답하는 단일 이벤트 핸들러를 작성하라.",
       "var와 일반 function, for 루프만 사용하라. let, const, 화살표 함수, 템플릿 문자열, class, spread, for-of, Map, Set, Promise, eval은 절대 사용하지 마라.",
       "중복 전역 선언을 피하고, 이벤트 객체에서 메시지와 방 이름을 안전하게 읽어라. API2에서 실제 존재한다고 확인하지 못한 메서드를 지어내지 마라. 모르는 API 표면은 가정이라고 표시하라."
-    ].join("\\n"),
+    ].join("\n"),
     checks: [
-      ["ES5 함수/var", /\\bvar\\b/.test && /function/.test ? /\\bvar\\b/ : /\\bvar\\b/],
+      ["ES5 함수/var", /\bvar\b/.test && /function/.test ? /\bvar\b/ : /\bvar\b/],
       ["핑 명령 처리", /핑|PONG/i],
       ["통계 명령 처리", /통계|count|total/i],
       ["금지 구문 미사용", null]
@@ -87,7 +87,7 @@ function assertEnvironment() {
 
 function extractCodeBlocks(content) {
   const blocks = [];
-  const pattern = /```(?:javascript|js)?\\s*([\\s\\S]*?)```/gi;
+  const pattern = /```(?:javascript|js)?\s*([\s\S]*?)```/gi;
   let match;
   while ((match = pattern.exec(content)) !== null) blocks.push(match[1]);
   return blocks;
@@ -95,9 +95,12 @@ function extractCodeBlocks(content) {
 
 function evaluateChecks(testCase, content) {
   return testCase.checks.map(([name, pattern]) => {
+    if (name === "ES5 function/var") {
+      return { name, passed: /\\bvar\\b/.test(content) && /\\bfunction\\b/.test(content) };
+    }
     if (name === "금지 구문 미사용") {
       const blocks = extractCodeBlocks(content);
-      const forbidden = /\\b(?:let|const|class)\\b|=>|\\.\\.\\./;
+      const forbidden = /\b(?:let|const|class)\b|=>|\.\.\./;
       return {
         name,
         passed: blocks.length > 0 && blocks.every((block) => !forbidden.test(block))
@@ -165,10 +168,10 @@ async function main() {
     try {
       const result = await runCase(testCase);
       results.push(result);
-      process.stdout.write(`${result.passed_checks}/${result.total_checks} structural checks\\n`);
+      process.stdout.write(`${result.passed_checks}/${result.total_checks} structural checks\n`);
     } catch (error) {
       results.push({ id: testCase.id, category: testCase.category, error: error.message });
-      process.stdout.write(`FAILED: ${error.message}\\n`);
+      process.stdout.write(`FAILED: ${error.message}\n`);
     }
   }
 
@@ -191,14 +194,14 @@ async function main() {
   await fs.mkdir(OUTPUT_DIR, { recursive: true });
   const filename = `nexus99-${new Date().toISOString().replace(/[:.]/g, "-")}.json`;
   const outputPath = path.join(OUTPUT_DIR, filename);
-  await fs.writeFile(outputPath, JSON.stringify(summary, null, 2) + "\\n", { mode: 0o600 });
-  process.stdout.write(`Report: ${outputPath}\\n`);
-  process.stdout.write(`Structural score: ${summary.totals.passed_checks}/${summary.totals.total_checks}\\n`);
+  await fs.writeFile(outputPath, JSON.stringify(summary, null, 2) + "\n", { mode: 0o600 });
+  process.stdout.write(`Report: ${outputPath}\n`);
+  process.stdout.write(`Structural score: ${summary.totals.passed_checks}/${summary.totals.total_checks}\n`);
 
   if (summary.totals.successful_requests !== cases.length) process.exitCode = 1;
 }
 
 main().catch((error) => {
-  process.stderr.write(`${error.stack || error.message}\\n`);
+  process.stderr.write(`${error.stack || error.message}\n`);
   process.exitCode = 1;
 });
