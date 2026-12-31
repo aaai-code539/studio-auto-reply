@@ -32,6 +32,7 @@ npm start
 ```json
 {
   "model": "Studio Nexus-99",
+  "task_mode": "auto",
   "messages": [
     { "role": "user", "content": "Explain this function." }
   ],
@@ -56,16 +57,18 @@ Supported model IDs (case-insensitive; spaces, underscores, and hyphens are norm
 
 | Display model | Canonical ID | Primary | Fallback |
 |---|---|---|---|
-| `Studio Nexus-99` | `studio-nexus-99` | Groq GPT-OSS 120B | OpenRouter (`OPENROUTER_FALLBACK_MODEL`) |
+| `Studio Nexus-99` | `studio-nexus-99` | Automatic: Groq for reasoning/debate; OpenRouter Code-X route for coding | Route-specific fallback |
 | `Studio Code-X` | `studio-code-x` | Configured OpenRouter model | Groq |
 
 `GET /v1/models` returns both display model IDs and requires the same Bearer token. The gateway accepts both display names and canonical IDs in `POST /v1/chat/completions`.
 
-Nexus-99 is a server-side model profile and API alias, not a separately pretrained STUDIO checkpoint. Its current primary upstream is the configured `GROQ_MODEL` (default `openai/gpt-oss-120b`). It uses a dual-purpose debate/coding system prompt, higher reasoning effort for Groq GPT-OSS, and a dedicated configurable fallback. The provider and actual upstream model are returned in `_studio`; fallback runs must not be treated as the same underlying model.
+Nexus-99 is a server-side model profile and API alias, not a separately pretrained STUDIO checkpoint. The public model name stays `Studio Nexus-99`, but the gateway automatically routes coding requests through the configured Code-X OpenRouter primary and routes debate/general reasoning through Groq GPT-OSS 120B. This gives one MessengerBot model ID access to both existing provider paths without duplicating API keys or changing the client model name.
 
-Nexus-99 automatically selects a response strategy for debate/argument analysis, programming, debugging, or general reasoning. The coding profile explicitly enforces Rhino ES5 constraints when MessengerBotR v41/API2 is named. Client-supplied system messages are preserved as lower-priority user context so bot-specific instructions are not silently discarded.
+Set optional `task_mode` to `auto`, `coding`, `debate`, or `general`; it defaults to `auto`. Automatic mode looks at recent user messages for code/runtime/debugging markers, then debate markers. Use an explicit mode when the request is ambiguous. The Nexus system prompt remains active for both provider routes. It enforces Rhino ES5 constraints when MessengerBotR v41/API2 is named. Client-supplied system messages are preserved as lower-priority user context so bot-specific instructions are not silently discarded.
 
-Code-X uses the exact `OPENROUTER_MODEL` configured by the operator; no provider model ID is guessed. Nexus-99 uses `OPENROUTER_FALLBACK_MODEL`, which may be set to OpenRouter's `openrouter/free` router. That router selects from currently available compatible free models, but free endpoints still have availability and rate limits and may return HTTP 429. Groq GPT-OSS requests use `reasoning_effort=high` for Nexus-99 and `include_reasoning=false`; the adapter maps `max_tokens` to `max_completion_tokens`. It does not send the unsupported GPT-OSS `reasoning_format` parameter. Agent requests additionally use JSON object mode. Fallback occurs only for network/time-out failures and transient HTTP statuses (408, 409, 425, 429, 5xx). Authentication and validation failures are not retried.
+Code-X and Nexus-99 coding requests use the exact `OPENROUTER_MODEL` configured by the operator, with Groq as fallback. Nexus-99 debate/general requests use Groq GPT-OSS 120B with `reasoning_effort=high`, then the configured `OPENROUTER_FALLBACK_MODEL` (which may be OpenRouter's `openrouter/free` router). Free endpoints still have availability and rate limits and may return HTTP 429. Groq GPT-OSS requests set `include_reasoning=false`; the adapter maps `max_tokens` to `max_completion_tokens` and does not send the unsupported GPT-OSS `reasoning_format` parameter. Code-route Groq fallback uses medium reasoning effort. Agent requests additionally use JSON object mode. Fallback occurs only for network/time-out failures and transient HTTP statuses (408, 409, 425, 429, 5xx). Authentication and validation failures are not retried.
+
+The response's `_studio` object reports the selected `task_mode`, `provider_route`, actual `provider`, and actual `provider_model`. This matters because a fallback provider may be a different underlying model.
 
 ## Operational safeguards
 
