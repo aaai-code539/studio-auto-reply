@@ -1,7 +1,7 @@
 const http = require("node:http");
 const crypto = require("node:crypto");
 const { loadConfig } = require("./config");
-const { resolveRoute, buildProviderOrder } = require("./routing");
+const { resolveRoute, resolveTaskMode, buildProviderOrder } = require("./routing");
 const { completeWithFallback } = require("./providers");
 const { runAgent } = require("./agent");
 const { SYSTEM_PROMPTS } = require("./prompts");
@@ -178,6 +178,7 @@ function validatePayload(body) {
   return {
     model,
     messages,
+    task_mode: body.task_mode === undefined ? "auto" : body.task_mode,
     required_tools: requiredTools,
     workspace: body.workspace === undefined ? null : body.workspace,
     temperature: Number.isFinite(body.temperature)
@@ -326,26 +327,33 @@ async function handleRequest(request, response) {
 
   try {
     const body = validatePayload(await readJson(request));
-    const route = resolveRoute(body.model);
+    const requestedRoute = resolveRoute(body.model);
+    const taskMode = requestedRoute === "code"
+      ? "coding"
+      : resolveTaskMode(body.task_mode, body.messages);
+    const providerRoute = requestedRoute === "nexus" && taskMode === "coding"
+      ? "code"
+      : requestedRoute;
 
-    // Normalize display names such as "Studio Nexus-99" to the canonical internal alias.
-    body.model = route === "nexus" ? "studio-nexus-99" : "studio-code-x";
+    // Keep the requested public model ID while selecting a task-specific upstream route.
+    body.model = requestedRoute === "nexus" ? "studio-nexus-99" : "studio-code-x";
+    body.task_mode = taskMode;
     if (body.temperature === null) {
-      body.temperature = route === "nexus" ? 0.35 : 0.2;
+      body.temperature = providerRoute === "code" ? 0.2 : 0.35;
     }
 
     applySystemPrompt(body);
 
-    const providers = buildProviderOrder(route, config);
+    const providers = buildProviderOrder(providerRoute, config);
     const workspaceTools = ["workspace_list", "workspace_read", "workspace_write", "workspace_execute"];
-    if (body.required_tools.includes("code_execute") && route !== "code") {
-      const error = new Error("Code execution is available only with Studio Code-X.");
+    if (body.required_tools.includes("code_execute") && providerRoute !== "code") {
+      const error = new Error("Code execution requires a coding route.");
       error.statusCode = 400;
       throw error;
     }
     const requiresWorkspace = body.required_tools.some((tool) => workspaceTools.includes(tool));
-    if (body.workspace !== null && (!body.agent || route !== "code")) {
-      const error = new Error("workspace is available only with agent=true on Studio Code-X.");
+    if (body.workspace !== null && (!body.agent || providerRoute !== "code")) {
+      const error = new Error("workspace is available only with agent=true on a coding route.");
       error.statusCode = 400;
       throw error;
     }
@@ -359,7 +367,7 @@ async function handleRequest(request, response) {
           messages: body.messages,
           requiredTools: body.required_tools,
           workspace: body.workspace === null ? null : createWorkspace(body.workspace),
-          executeCode: route === "code" ? executeCode : null,
+          executeCode: providerRoute === "code" ? executeCode : null,
           complete: (messages) => completeWithFallback(
             providers,
             { ...body, messages },
@@ -387,6 +395,8 @@ async function handleRequest(request, response) {
       _studio: {
         provider: result.provider,
         provider_model: result.providerModel,
+        provider_route: providerRoute,
+        task_mode: taskMode,
         usage_reported_by_provider: Boolean(result.usage),
         agent: result.agent || null
       }
@@ -397,6 +407,8 @@ async function handleRequest(request, response) {
       model: body.model,
       provider: result.provider,
       provider_model: result.providerModel,
+      provider_route: providerRoute,
+      task_mode: taskMode,
       usage: result.usage
     }));
   } catch (error) {
