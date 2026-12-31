@@ -6,7 +6,10 @@ const { loadConfig } = require("../src/config");
 
 test("model aliases resolve to isolated routes", () => {
   assert.equal(resolveRoute("studio-nexus-99"), "nexus");
+  assert.equal(resolveRoute("Studio Nexus-99"), "nexus");
+  assert.equal(resolveRoute("  STUDIO   NEXUS 99  "), "nexus");
   assert.equal(resolveRoute("STUDIO-CODE-X"), "code");
+  assert.equal(resolveRoute("Studio Code-X"), "code");
   assert.throws(() => resolveRoute("gpt-6"), { statusCode: 400 });
 });
 
@@ -66,6 +69,8 @@ test("Nexus-99 uses its dedicated fallback without changing Code-X primary", () 
   const nexusProviders = buildProviderOrder("nexus", config);
   const codeProviders = buildProviderOrder("code", config);
 
+  assert.equal(nexusProviders[0].reasoningEffort, "high");
+  assert.equal(codeProviders[1].reasoningEffort, "medium");
   assert.equal(nexusProviders[1].model, "openrouter/free");
   assert.equal(codeProviders[0].model, "vendor/code-model");
 });
