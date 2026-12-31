@@ -3,10 +3,18 @@ const MODEL_ALIASES = Object.freeze({
   "studio-code-x": "code"
 });
 
+function normalizeModelAlias(model) {
+  return String(model || "")
+    .trim()
+    .toLowerCase()
+    .replace(/[\\s_]+/g, "-");
+}
+
 function resolveRoute(model) {
-  const route = MODEL_ALIASES[String(model || "").toLowerCase()];
+  const normalizedModel = normalizeModelAlias(model);
+  const route = MODEL_ALIASES[normalizedModel];
   if (!route) {
-    const error = new Error("Unsupported STUDIO model alias.");
+    const error = new Error("Unsupported STUDIO model alias. Use Studio Nexus-99 or Studio Code-X.");
     error.statusCode = 400;
     throw error;
   }
@@ -29,7 +37,8 @@ function buildProviderOrder(route, config) {
         name: "groq",
         endpoint: "https://api.groq.com/openai/v1/chat/completions",
         apiKey: config.groqApiKey,
-        model: config.groqModel
+        model: config.groqModel,
+        reasoningEffort: "medium"
       });
     }
     return order;
@@ -41,7 +50,8 @@ function buildProviderOrder(route, config) {
       name: "groq",
       endpoint: "https://api.groq.com/openai/v1/chat/completions",
       apiKey: config.groqApiKey,
-      model: config.groqModel
+      model: config.groqModel,
+      reasoningEffort: "high"
     });
   }
   const fallbackModel = config.openRouterFallbackModel || config.openRouterModel;
