@@ -92,7 +92,7 @@ function extractProviderError(data, provider, payload) {
 }
 
 function buildProviderRequestBody(provider, payload) {
-  const { agent, required_tools, workspace, ...providerPayload } = payload;
+  const { agent, required_tools, workspace, task_mode, ...providerPayload } = payload;
   const body = {
     ...providerPayload,
     model: provider.model
