@@ -1,6 +1,6 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { completeWithFallback } = require("../src/providers");
+const { completeWithFallback, buildProviderRequestBody } = require("../src/providers");
 
 test("provider 400 keeps safe diagnostics, redacts secrets, and does not retry", async (t) => {
   let calls = 0;
@@ -197,8 +197,9 @@ test("agent requests use JSON mode and hide GPT-OSS reasoning", async (t) => {
   }, 1000);
 
   assert.deepEqual(sentBody.response_format, { type: "json_object" });
-  assert.equal(sentBody.reasoning_format, "hidden");
+  assert.equal(sentBody.include_reasoning, false);
   assert.equal(sentBody.reasoning_effort, "medium");
+  assert.equal(Object.hasOwn(sentBody, "reasoning_format"), false);
   assert.equal(sentBody.max_completion_tokens, 2048);
   assert.equal(Object.hasOwn(sentBody, "max_tokens"), false);
   assert.equal(Object.hasOwn(sentBody, "agent"), false);
@@ -378,4 +379,46 @@ test("Groq tool-use failure preserves failed_generation for agent recovery", asy
   assert.equal(caughtError.providerError.code, "tool_use_failed");
   assert.equal(caughtError.failedGeneration, failedGeneration);
   assert.equal(JSON.stringify(caughtError.providerError).includes(failedGeneration), false);
+});
+
+
+test("Nexus-99 uses high GPT-OSS reasoning effort without exposing reasoning", () => {
+  const body = buildProviderRequestBody({
+    name: "groq",
+    model: "openai/gpt-oss-120b",
+    reasoningEffort: "high"
+  }, {
+    model: "studio-nexus-99",
+    messages: [{ role: "user", content: "Refute the claim." }],
+    max_tokens: 6000
+  });
+
+  assert.equal(body.reasoning_effort, "high");
+  assert.equal(body.include_reasoning, false);
+  assert.equal(body.max_completion_tokens, 6000);
+  assert.equal(Object.hasOwn(body, "max_tokens"), false);
+  assert.equal(Object.hasOwn(body, "reasoning_format"), false);
+  assert.equal(Object.hasOwn(body, "response_format"), false);
+});
+
+test("GPT-OSS agent requests keep JSON mode and use supported reasoning fields", () => {
+  const body = buildProviderRequestBody({
+    name: "groq",
+    model: "openai/gpt-oss-120b",
+    reasoningEffort: "high"
+  }, {
+    model: "studio-nexus-99",
+    agent: true,
+    required_tools: ["calculator"],
+    max_tokens: 2048,
+    messages: [{ role: "user", content: "Calculate 6 times 7." }]
+  });
+
+  assert.deepEqual(body.response_format, { type: "json_object" });
+  assert.equal(body.include_reasoning, false);
+  assert.equal(body.reasoning_effort, "high");
+  assert.equal(body.max_completion_tokens, 2048);
+  assert.equal(Object.hasOwn(body, "reasoning_format"), false);
+  assert.equal(Object.hasOwn(body, "agent"), false);
+  assert.equal(Object.hasOwn(body, "required_tools"), false);
 });
