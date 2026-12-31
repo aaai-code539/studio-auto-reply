@@ -9,6 +9,8 @@
   "scripts": {
     "start": "node src/server.js",
     "test": "node --test",
-    "benchmark:nexus99": "node benchmarks/nexus99-run.js"
+    "benchmark:nexus99": "node benchmarks/nexus99-run.js",
+    "check": "node --check src/server.js && node --check src/routing.js && node --check src/providers.js && node --check benchmarks/nexus99-run.js",
+    "prestart": "npm test && npm run check"
   }
 }
