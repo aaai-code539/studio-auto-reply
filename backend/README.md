@@ -1,6 +1,6 @@
 # STUDIO Model Gateway
 
-A separate Node.js API service for STUDIO Nexus-99 and Studio Code-X. It is isolated from the Android application; adding this directory does not change notification access or RemoteInput behavior.
+A Node.js OpenAI-compatible API gateway for STUDIO Nexus-99 and Studio Code-X. It lives in the existing `studio-auto-reply` repository under `backend/`; it is not a new model-training repository and does not change Android notification or RemoteInput behavior.
 
 ## Runtime
 
@@ -31,29 +31,36 @@ npm start
 
 ```json
 {
-  "model": "studio-nexus-99",
+  "model": "Studio Nexus-99",
   "messages": [
     { "role": "user", "content": "Explain this function." }
   ],
-  "temperature": 0.4,
-  "max_tokens": 1200
+  "temperature": 0.35,
+  "max_completion_tokens": 4096
 }
 ```
 
 Send `Authorization: Bearer YOUR_STUDIO_API_TOKEN`.
 
-Supported aliases:
+Supported model IDs (case-insensitive; spaces, underscores, and hyphens are normalized):
 
-| Alias | Primary | Fallback |
-|---|---|---|
-| `studio-nexus-99` | Groq | OpenRouter (`OPENROUTER_FALLBACK_MODEL`) |
-| `studio-code-x` | OpenRouter (`OPENROUTER_MODEL`) | Groq |
+| Display model | Canonical ID | Primary | Fallback |
+|---|---|---|---|
+| `Studio Nexus-99` | `studio-nexus-99` | Groq GPT-OSS 120B | OpenRouter (`OPENROUTER_FALLBACK_MODEL`) |
+| `Studio Code-X` | `studio-code-x` | Configured OpenRouter model | Groq |
 
-Code-X uses the exact `OPENROUTER_MODEL` configured by the operator; no provider model ID is guessed. Nexus-99 uses `OPENROUTER_FALLBACK_MODEL`, which may be set to OpenRouter's `openrouter/free` router. That router selects from currently available compatible free models, but free endpoints still have availability and rate limits and may return HTTP 429. Agent requests use JSON object mode; Groq GPT-OSS additionally uses hidden reasoning output and the supported `max_completion_tokens` parameter. Fallback occurs only for network/time-out failures and transient HTTP statuses (408, 409, 425, 429, 5xx). Authentication and validation failures are not retried.
+`GET /v1/models` returns both display model IDs and requires the same Bearer token. The gateway accepts both display names and canonical IDs in `POST /v1/chat/completions`.
+
+Nexus-99 is a server-side model profile and API alias, not a separately pretrained STUDIO checkpoint. Its current primary upstream is the configured `GROQ_MODEL` (default `openai/gpt-oss-120b`). It uses a dual-purpose debate/coding system prompt, higher reasoning effort for Groq GPT-OSS, and a dedicated configurable fallback. The provider and actual upstream model are returned in `_studio`; fallback runs must not be treated as the same underlying model.
+
+Nexus-99 automatically selects a response strategy for debate/argument analysis, programming, debugging, or general reasoning. The coding profile explicitly enforces Rhino ES5 constraints when MessengerBotR v41/API2 is named. Client-supplied system messages are preserved as lower-priority user context so bot-specific instructions are not silently discarded.
+
+Code-X uses the exact `OPENROUTER_MODEL` configured by the operator; no provider model ID is guessed. Nexus-99 uses `OPENROUTER_FALLBACK_MODEL`, which may be set to OpenRouter's `openrouter/free` router. That router selects from currently available compatible free models, but free endpoints still have availability and rate limits and may return HTTP 429. Groq GPT-OSS requests use `reasoning_effort=high` for Nexus-99 and `include_reasoning=false`; the adapter maps `max_tokens` to `max_completion_tokens`. It does not send the unsupported GPT-OSS `reasoning_format` parameter. Agent requests additionally use JSON object mode. Fallback occurs only for network/time-out failures and transient HTTP statuses (408, 409, 425, 429, 5xx). Authentication and validation failures are not retried.
 
 ## Operational safeguards
 
 - Provider keys and the STUDIO client token remain server-side.
+- Default output budget is 4096 tokens (maximum 8192); clients may use either `max_tokens` or `max_completion_tokens`.
 - Request bodies and message content are not logged.
 - Body size, message count, message length, timeout, and per-process IP rate limits are bounded.
 - Upstream error bodies are not returned to clients.
@@ -61,6 +68,19 @@ Code-X uses the exact `OPENROUTER_MODEL` configured by the operator; no provider
 - The in-memory rate limiter is per process; use a shared store or gateway-level rate limiter before running multiple replicas.
 - Configure CORS only for known browser origins. Native Android clients do not require CORS.
 - Nexus-99 agent mode has a bounded orchestration loop with an allowlisted calculator and static code-pattern checks. Code-X can additionally receive a bounded in-memory virtual workspace (`workspace` object) and use `workspace_list`, `workspace_read`, and `workspace_write` tools to inspect and revise supplied files. Workspace paths reject absolute paths and traversal; the workspace is limited to 30 files and 300000 total characters. Changes are returned in `_studio.agent.workspace`. When the Termux worker is connected, Code-X can call `code_execute` for snippets and `workspace_execute` to run a workspace entrypoint or Node built-in tests on the Android device. The gateway itself never executes generated code. Execution fails closed when the worker is not connected, and Termux execution is not sandboxed.
+
+## Nexus-99 capability benchmark
+
+Run the debate, formal-logic, concurrent-debugging, and MessengerBot Rhino ES5 checks:
+
+```sh
+cd ~/studio-auto-reply/backend
+export STUDIO_API_TOKEN="$(cat "$HOME/.studio-api-token")"
+node benchmarks/nexus99-run.js
+unset STUDIO_API_TOKEN
+```
+
+The report is written with restrictive permissions under `benchmarks/results/`. It records the upstream provider/model and structural checks. It is not an IQ test or a psychometric score; manually review correctness, counterexamples, code validity, and compatibility. Run at least three times against the same upstream model before comparing results.
 
 ## Termux execution worker
 
