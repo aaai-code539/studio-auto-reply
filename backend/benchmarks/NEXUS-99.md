@@ -1,11 +1,13 @@
 # STUDIO Nexus-99 Benchmark v1
 
-This suite measures four narrow capability groups through the deployed OpenAI-compatible gateway:
+This suite measures six narrow capability groups through the deployed OpenAI-compatible gateway:
 
 1. Formal logic with universal and existential quantifiers.
-2. Argument analysis: causation, missing premises, counterexamples, and evidence burden.
-3. JavaScript debugging under concurrent requests and failed-promise cleanup.
-4. MessengerBotR v41 / API2 / Rhino ES5 syntax and runtime compatibility.
+2. Quantitative reasoning with probability, non-replacement draws, and independent verification.
+3. Argument analysis: causation, missing premises, counterexamples, and evidence burden.
+4. JavaScript implementation with stable ordering, validation, and prototype-sensitive keys.
+5. JavaScript debugging under concurrent requests and failed-promise cleanup.
+6. MessengerBotR v41 / API2 / Rhino ES5 syntax and runtime compatibility.
 
 ## Run
 
