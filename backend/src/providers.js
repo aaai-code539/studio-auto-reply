@@ -98,17 +98,22 @@ function buildProviderRequestBody(provider, payload) {
     model: provider.model
   };
 
+  // Groq GPT-OSS uses include_reasoning, not reasoning_format.
+  // Keep private reasoning out of the chat response while requesting deliberate reasoning effort.
+  if (provider.name === "groq" && provider.model.startsWith("openai/gpt-oss-")) {
+    body.include_reasoning = false;
+    body.reasoning_effort = ["low", "medium", "high"].includes(provider.reasoningEffort)
+      ? provider.reasoningEffort
+      : "medium";
+
+    if (Number.isSafeInteger(body.max_tokens)) {
+      body.max_completion_tokens = body.max_tokens;
+      delete body.max_tokens;
+    }
+  }
+
   if (agent === true) {
     body.response_format = { type: "json_object" };
-
-    if (provider.name === "groq" && provider.model.startsWith("openai/gpt-oss-")) {
-      body.reasoning_format = "hidden";
-      body.reasoning_effort = "medium";
-      if (Number.isSafeInteger(body.max_tokens)) {
-        body.max_completion_tokens = body.max_tokens;
-        delete body.max_tokens;
-      }
-    }
   }
 
   return body;
@@ -251,4 +256,4 @@ async function completeWithFallback(providers, payload, timeoutMs) {
   throw lastError;
 }
 
-module.exports = { completeWithFallback, isRetryableStatus };
+module.exports = { completeWithFallback, isRetryableStatus, buildProviderRequestBody };
