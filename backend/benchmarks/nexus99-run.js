@@ -11,6 +11,7 @@ const API_TOKEN = process.env.STUDIO_API_TOKEN;
 const MODEL = "Studio Nexus-99";
 const OUTPUT_DIR = path.join(__dirname, "results");
 const TIMEOUT_MS = 120_000;
+const CASE_INTERVAL_MS = 65_000;
 
 const cases = [
   {
@@ -204,7 +205,9 @@ async function runCase(testCase) {
   }
 
   if (!response.ok) {
-    throw new Error(`Case ${testCase.id}: gateway returned HTTP ${response.status}: ${data?.error?.message || "unknown error"}`);
+    const error = new Error(`Case ${testCase.id}: gateway returned HTTP ${response.status}: ${data?.error?.message || "unknown error"}`);
+    error.statusCode = response.status;
+    throw error;
   }
 
   const answer = data?.choices?.[0]?.message?.content;
@@ -257,10 +260,24 @@ async function main() {
   const modelIds = await verifyModelList();
   process.stdout.write("Models endpoint: " + modelIds.join(", ") + "\n");
   const results = [];
-  for (const testCase of selectedCases) {
+  for (let index = 0; index < selectedCases.length; index += 1) {
+    const testCase = selectedCases[index];
+    if (index > 0) {
+      process.stdout.write(`Waiting ${Math.round(CASE_INTERVAL_MS / 1000)}s to respect provider rate limits...\n`);
+      await new Promise((resolve) => setTimeout(resolve, CASE_INTERVAL_MS));
+    }
+
     process.stdout.write(`Running ${testCase.id}... `);
     try {
-      const result = await runCase(testCase);
+      let result;
+      try {
+        result = await runCase(testCase);
+      } catch (error) {
+        if (error.statusCode !== 429) throw error;
+        process.stdout.write(`HTTP 429; waiting ${Math.round(CASE_INTERVAL_MS / 1000)}s before one retry... `);
+        await new Promise((resolve) => setTimeout(resolve, CASE_INTERVAL_MS));
+        result = await runCase(testCase);
+      }
       results.push(result);
       process.stdout.write(`${result.passed_checks}/${result.total_checks} structural checks\n`);
     } catch (error) {
