@@ -39,12 +39,20 @@ test("probability evaluator accepts escaped percent, both orders, no replacement
     "합계는 3/5 = 60\\%다. 다시 넣지 않고 뽑으므로 두 번째 분모는 4다.",
     "조합 검산: C(2,1) × C(3,1) / C(5,2) = 6/10 = 3/5."
   ].join("\n");
+  const equivalentNotation = [
+    "R → B: 2/5 × 3/4 = 3/10",
+    "B → R: 3/5 × 2/4 = 3/10",
+    "최종 확률은 3/5 = 60\\\\%다. 비복원 추출이다.",
+    "조합식으로 6/10 = 3/5를 얻는다."
+  ].join("\\n");
   const invalid = "확률은 3/5이고 약 60%다. 두 공을 뽑는다.";
 
   const validChecks = evaluateSemanticChecks({ id: "quantitative-probability" }, valid);
+  const equivalentChecks = evaluateSemanticChecks({ id: "quantitative-probability" }, equivalentNotation);
   const invalidChecks = evaluateSemanticChecks({ id: "quantitative-probability" }, invalid);
 
   assert.equal(allPass(validChecks), true);
+  assert.equal(allPass(equivalentChecks), true);
   assert.equal(allPass(invalidChecks), false);
   assert.equal(invalidChecks.find((item) => item.name === "두 추출 순서 분리").passed, false);
 });
