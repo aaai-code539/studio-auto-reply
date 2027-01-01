@@ -9,6 +9,7 @@ const { extractCodeBlocks, evaluateSemanticChecks } = require("./nexus99-evaluat
 const OPENROUTER_URL = "https://openrouter.ai/api/v1/chat/completions";
 const DEFAULT_INTERVAL_MS = 3500;
 const DEFAULT_TIMEOUT_MS = 90000;
+const MAX_COMPLETION_TOKENS = 8192;
 const MAX_CANDIDATES = 8;
 const MAX_TRANSIENT_ATTEMPTS = 2;
 const DEFAULT_RETRY_DELAY_MS = 1000;
@@ -436,7 +437,7 @@ async function requestCompletion({
           model,
           messages: [{ role: "user", content: prompt }],
           temperature: 0.1,
-          max_tokens: 4096,
+          max_tokens: MAX_COMPLETION_TOKENS,
           stream: false
         })
       });
