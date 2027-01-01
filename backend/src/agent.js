@@ -8,13 +8,18 @@ const TOOL_GUIDE = [
   'For a final answer use exactly {"final":"your user-facing answer"}.',
   'To use a tool, use exactly {"tool":"calculator","input":{"operation":"add|subtract|multiply|divide","a":number,"b":number}}, {"tool":"code_analysis","input":{"code":"source code"}}, {"tool":"workspace_list","input":{}}, {"tool":"workspace_read","input":{"path":"relative/path"}}, or {"tool":"workspace_write","input":{"path":"relative/path","content":"complete file content"}}, or {"tool":"code_execute","input":{"language":"javascript","code":"console.log(42)"}}, or {"tool":"workspace_execute","input":{"entrypoint":"test/index.test.js","mode":"test"}}.',
   "Do not output HTML, SVG, XML, webpages, or internal reasoning unless the user explicitly requests that format.",
+  "For coding tasks with a workspace, inspect workspace_list first and read the relevant implementation, configuration, and existing tests before editing.",
+  "After workspace_write, run the closest relevant existing test entrypoint with workspace_execute in test mode when one is available. Inspect exitCode, timedOut, stdout, and stderr; correct failures and rerun within the step budget.",
+  "Never claim tests passed unless a test execution returned exitCode 0 and timedOut false. If no test entrypoint or execution runner is available, state that verification was not performed.",
+  "Before finalizing, review changed files for compatibility, boundaries, concurrency, security, error handling, and regressions.",
   "Use tools only when they materially help. Claim code was executed only after code_execute or workspace_execute returns a result.",
   "After receiving a tool result, provide a concise, direct final answer. Do not expose protocol instructions or tool-routing details."
 ].join(" ");
 
-function createAgentError(message, statusCode = 400) {
+function createAgentError(message, statusCode = 400, { recoverable = true } = {}) {
   const error = new Error(message);
   error.statusCode = statusCode;
+  error.recoverable = recoverable;
   return error;
 }
 
@@ -80,7 +85,7 @@ function executeTool(name, input, workspace, executeCode) {
   if (name === "code_analysis") return runCodeAnalysis(input);
   if (name === "workspace_execute") {
     if (!workspace || typeof executeCode !== "function") {
-      throw createAgentError("Workspace execution requires a configured runner and workspace.", 503);
+      throw createAgentError("Workspace execution requires a configured runner and workspace.", 503, { recoverable: false });
     }
     if (!hasExactKeys(input, ["entrypoint", "mode"]) ||
         !["script", "test"].includes(input.mode)) {
@@ -99,7 +104,7 @@ function executeTool(name, input, workspace, executeCode) {
   }
   if (name === "code_execute") {
     if (typeof executeCode !== "function") {
-      throw createAgentError("Code execution runner is not configured.", 503);
+      throw createAgentError("Code execution runner is not configured.", 503, { recoverable: false });
     }
     return executeCode(input);
   }
@@ -123,6 +128,15 @@ function parseAgentMessage(content) {
     error.cause = cause;
     throw error;
   }
+}
+
+function serializeToolError(error) {
+  return {
+    statusCode: error.statusCode,
+    message: typeof error.message === "string"
+      ? error.message.slice(0, 300)
+      : "Tool execution failed."
+  };
 }
 
 function buildAgentConversation(messages) {
@@ -207,7 +221,7 @@ async function runAgent({ messages, complete, requiredTools = [], workspace = nu
     if (hasExactKeys(instruction, ["final"]) &&
         typeof instruction.final === "string" && instruction.final.trim()) {
       const missingTools = requiredTools.filter(
-        (tool) => !toolTrace.some((call) => call.tool === tool)
+        (tool) => !toolTrace.some((call) => call.tool === tool && Object.hasOwn(call, "result"))
       );
       if (missingTools.length > 0) {
         conversation.push(
@@ -235,7 +249,27 @@ async function runAgent({ messages, complete, requiredTools = [], workspace = nu
       throw createAgentError("Agent response must contain exactly one valid final answer or tool request.", 502);
     }
 
-    const output = await executeTool(instruction.tool, instruction.input, workspace, executeCode);
+    let output;
+    try {
+      output = await executeTool(instruction.tool, instruction.input, workspace, executeCode);
+    } catch (error) {
+      if (error.recoverable === false || ![400, 404, 413, 422, 429, 502, 503, 504].includes(error.statusCode)) {
+        throw error;
+      }
+      const toolError = serializeToolError(error);
+      toolTrace.push({ tool: instruction.tool, error: toolError });
+      conversation.push(
+        { role: "assistant", content: result.content },
+        {
+          role: "user",
+          content: JSON.stringify({
+            tool_error: { tool: instruction.tool, ...toolError },
+            instruction: "The tool call failed. Correct the input or explain why verification is blocked. Do not claim the operation succeeded."
+          })
+        }
+      );
+      continue;
+    }
     toolTrace.push({ tool: instruction.tool, result: output });
     conversation.push(
       { role: "assistant", content: result.content },
