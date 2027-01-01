@@ -275,7 +275,7 @@ const INVALIDATION_RACE_HIDDEN_TEST = [
   '  assert.equal(calls, 2);',
   '});',
   'test("different keys can fetch independently", async () => {',
-  '  const gates = { a: deferred(), b: deferred() };
+  '  const gates = { a: deferred(), b: deferred() };',
   '  const started = [];',
   '  const cache = createInvalidatableCache(async (key) => { started.push(key); await gates[key].promise; return key; });',
   '  const a = cache.get("a");',
