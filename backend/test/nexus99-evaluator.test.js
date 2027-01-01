@@ -20,7 +20,7 @@ test("formal logic accepts a complete existential derivation and rejects an inco
     "결론: ∃x (D(x) ∧ ¬C(x)), 따라서 어떤 D는 C가 아니다.",
     "연결: A(x) → B(x), B(x) → ¬C(x), 그리고 D(x) ∧ A(x)이므로 D(x) ∧ ¬C(x)다.",
     "한계: 모든 D가 C가 아니라고 결론할 수 없다.",
-    "가능한 모형: D(a), A(a), B(a), ¬C(a), D(b), C(b), ¬B(b)."
+    "가능한 모형: D(a), A(a), B(a), ¬C(a), D(b), C(b), ¬A(b), ¬B(b)."
   ].join("\n");
   const incomplete = "결론: 어떤 D는 C가 아니다. ∃x(D(x) ∧ ¬C(x)).";
 
