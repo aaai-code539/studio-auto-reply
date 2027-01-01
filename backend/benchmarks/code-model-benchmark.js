@@ -10,6 +10,10 @@ const OPENROUTER_URL = "https://openrouter.ai/api/v1/chat/completions";
 const DEFAULT_INTERVAL_MS = 3500;
 const DEFAULT_TIMEOUT_MS = 90000;
 const MAX_CANDIDATES = 8;
+const MAX_TRANSIENT_ATTEMPTS = 2;
+const DEFAULT_RETRY_DELAY_MS = 1000;
+const MAX_RETRY_AFTER_MS = 24 * 60 * 60 * 1000;
+const RETRYABLE_HTTP_STATUSES = new Set([408, 500, 502, 503, 504]);
 
 const QUALITY_TARGET = Object.freeze({
   name: "Claude Opus 5.5-class coding capability",
@@ -351,9 +355,14 @@ async function requestCompletion({
       if (controller.signal.aborted) {
         const error = new Error("OpenRouter request timed out.", { cause });
         error.statusCode = 504;
+        error.category = "provider_timeout";
+        error.retryable = true;
         throw error;
       }
-      throw cause;
+      const error = new Error("OpenRouter network request failed.", { cause });
+      error.category = "provider_transport_error";
+      error.retryable = true;
+      throw error;
     }
 
     let raw;
@@ -362,12 +371,20 @@ async function requestCompletion({
     } catch (cause) {
       const error = new Error("OpenRouter response could not be read.", { cause });
       error.statusCode = 502;
+      error.category = "provider_response_read_error";
+      error.retryable = true;
       throw error;
     }
 
     if (!response.ok) {
       const error = new Error("OpenRouter request failed with HTTP " + response.status + ".");
       error.statusCode = response.status;
+      error.category = response.status === 429
+        ? "provider_rate_limited"
+        : "provider_http_error";
+      error.retryable = RETRYABLE_HTTP_STATUSES.has(response.status);
+      error.retryAfterMs = parseRetryAfterMs(response.headers?.get("retry-after"));
+      error.providerErrorCode = extractProviderErrorCode(raw);
       throw error;
     }
 
@@ -377,6 +394,8 @@ async function requestCompletion({
     } catch (cause) {
       const error = new Error("OpenRouter returned invalid JSON.", { cause });
       error.statusCode = 502;
+      error.category = "provider_invalid_json";
+      error.retryable = true;
       throw error;
     }
 
@@ -385,6 +404,8 @@ async function requestCompletion({
     if (!content) {
       const error = new Error("Model returned an empty response.");
       error.statusCode = 502;
+      error.category = "provider_empty_response";
+      error.retryable = true;
       throw error;
     }
 
@@ -398,10 +419,89 @@ async function requestCompletion({
   }
 }
 
+function parseRetryAfterMs(value, now = Date.now()) {
+  if (typeof value !== "string" || !value.trim()) return null;
+  const normalized = value.trim();
+  if (/^\d+(?:\.\d+)?$/.test(normalized)) {
+    const milliseconds = Number(normalized) * 1000;
+    return Number.isFinite(milliseconds)
+      ? Math.min(Math.max(0, Math.ceil(milliseconds)), MAX_RETRY_AFTER_MS)
+      : null;
+  }
+  const timestamp = Date.parse(normalized);
+  if (!Number.isFinite(timestamp)) return null;
+  return Math.min(Math.max(0, timestamp - now), MAX_RETRY_AFTER_MS);
+}
+
+function extractProviderErrorCode(raw) {
+  try {
+    const payload = JSON.parse(raw);
+    const code = payload?.error?.code ?? payload?.error?.type;
+    if ((typeof code === "string" || typeof code === "number") && String(code).length <= 80) {
+      return code;
+    }
+  } catch (cause) {
+    if (!(cause instanceof SyntaxError)) throw cause;
+  }
+  return null;
+}
+
+async function requestCompletionWithRetry({
+  model,
+  prompt,
+  apiKey,
+  fetchImpl,
+  timeoutMs,
+  wait,
+  maxAttempts = MAX_TRANSIENT_ATTEMPTS,
+  retryDelayMs = DEFAULT_RETRY_DELAY_MS
+}) {
+  for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
+    try {
+      const completion = await requestCompletion({
+        model,
+        prompt,
+        apiKey,
+        fetchImpl,
+        timeoutMs
+      });
+      return { completion, attempts: attempt };
+    } catch (error) {
+      if (attempt >= maxAttempts || error.retryable !== true) throw error;
+      await wait(retryDelayMs * attempt);
+    }
+  }
+  throw new Error("Provider retry loop ended unexpectedly.");
+}
+
 function buildLeaderboard(models, results) {
+  const rateLimitResult = results.find((result) =>
+    result.error?.category === "provider_rate_limited");
+  const rateLimitedModelIndex = rateLimitResult
+    ? models.indexOf(rateLimitResult.model)
+    : -1;
+
   return models.map((model) => {
     const modelResults = results.filter((result) => result.model === model);
     const successful = modelResults.filter((result) => Array.isArray(result.checks));
+    const availabilityFailures = modelResults.filter((result) => result.error).length;
+    const failedQualityCases = successful.filter((result) =>
+      result.checks.some((check) => !check.passed)).length;
+    const skippedAfterRateLimit = modelResults.length === 0 &&
+      rateLimitedModelIndex >= 0 && models.indexOf(model) > rateLimitedModelIndex;
+    const isRateLimited = modelResults.some((result) =>
+      result.error?.category === "provider_rate_limited");
+    const availabilityStatus = skippedAfterRateLimit
+      ? "skipped_after_rate_limit"
+      : isRateLimited
+        ? "rate_limited"
+        : successful.length > 0 && availabilityFailures > 0
+          ? "degraded"
+          : successful.length > 0
+            ? "available"
+            : modelResults.length > 0
+              ? "unavailable"
+              : "not_attempted";
     const passedChecks = successful.reduce(
       (sum, result) => sum + result.checks.filter((check) => check.passed).length,
       0
@@ -413,9 +513,11 @@ function buildLeaderboard(models, results) {
 
     return {
       model,
+      availability_status: availabilityStatus,
+      availability_failures: availabilityFailures,
       attempted_cases: modelResults.length,
       completed_cases: successful.length,
-      failed_cases: modelResults.length - successful.length,
+      failed_cases: failedQualityCases,
       passed_checks: passedChecks,
       total_checks: totalChecks,
       score_percent: totalChecks === 0
@@ -447,6 +549,8 @@ async function runBenchmark({
   timeoutMs = DEFAULT_TIMEOUT_MS,
   intervalMs = DEFAULT_INTERVAL_MS,
   wait = delay,
+  maxAttempts = MAX_TRANSIENT_ATTEMPTS,
+  retryDelayMs = DEFAULT_RETRY_DELAY_MS,
   executeGeneratedCodeImpl = executeGeneratedCode
 }) {
   if (!Array.isArray(models) || models.length < 1 || models.length > MAX_CANDIDATES) {
@@ -458,26 +562,36 @@ async function runBenchmark({
   if (typeof wait !== "function" || typeof executeGeneratedCodeImpl !== "function") {
     throw new TypeError("wait and executeGeneratedCodeImpl must be functions.");
   }
+  if (!Number.isSafeInteger(maxAttempts) || maxAttempts < 1 || maxAttempts > 3) {
+    throw new RangeError("maxAttempts must be an integer from 1 to 3.");
+  }
+  if (!Number.isSafeInteger(retryDelayMs) || retryDelayMs < 0 || retryDelayMs > 30000) {
+    throw new RangeError("retryDelayMs must be an integer from 0 to 30000.");
+  }
 
   const results = [];
-  let rateLimited = false;
+  let rateLimitResult = null;
 
   for (const model of models) {
     for (const testCase of cases) {
-      if (rateLimited) break;
+      if (rateLimitResult) break;
       if (results.length > 0 && intervalMs > 0) {
         await wait(intervalMs);
       }
 
       const startedAt = Date.now();
       try {
-        const completion = await requestCompletion({
+        const request = await requestCompletionWithRetry({
           model,
           prompt: testCase.prompt,
           apiKey,
           fetchImpl,
-          timeoutMs
+          timeoutMs,
+          wait,
+          maxAttempts,
+          retryDelayMs
         });
+        const completion = request.completion;
         const checks = evaluateSemanticChecks(
           { id: testCase.evaluatorId },
           completion.content
@@ -509,6 +623,7 @@ async function runBenchmark({
           model,
           case_id: testCase.id,
           elapsed_ms: Date.now() - startedAt,
+          request_attempts: request.attempts,
           finish_reason: completion.finishReason,
           usage: completion.usage,
           execution,
@@ -523,27 +638,64 @@ async function runBenchmark({
           case_id: testCase.id,
           elapsed_ms: Date.now() - startedAt,
           error: {
+            category: typeof error.category === "string"
+              ? error.category
+              : Number.isInteger(error.statusCode)
+                ? "provider_http_error"
+                : "provider_transport_error",
             status_code: Number.isInteger(error.statusCode) ? error.statusCode : null,
+            retryable: error.retryable === true,
+            retry_after_ms: Number.isSafeInteger(error.retryAfterMs) ? error.retryAfterMs : null,
+            provider_error_code: error.providerErrorCode ?? null,
             message: error.message
           }
         });
-        if (error.statusCode === 429) rateLimited = true;
+        if (error.statusCode === 429 || error.category === "provider_rate_limited") {
+          rateLimitResult = { model, case_id: testCase.id, error };
+        }
       }
     }
   }
 
+  const completedCases = results.filter((result) => Array.isArray(result.checks)).length;
+  const expectedCases = models.length * cases.length;
+  const status = rateLimitResult
+    ? "inconclusive_provider_rate_limited"
+    : completedCases === expectedCases
+      ? "completed"
+      : completedCases > 0
+        ? "partial"
+        : "inconclusive_provider_unavailable";
+  const rateLimitedModelIndex = rateLimitResult
+    ? models.indexOf(rateLimitResult.model)
+    : -1;
+
   return {
     benchmark: "STUDIO Code-X candidate screening",
-    version: 2,
+    version: 3,
+    status,
     quality_target: QUALITY_TARGET,
     created_at: new Date().toISOString(),
     models,
     cases: cases.map((testCase) => testCase.id),
-    rate_limited: rateLimited,
+    availability: {
+      status: rateLimitResult ? "rate_limited" : results.some((result) => result.error) ? "degraded" : "available",
+      circuit_breaker: rateLimitResult ? "stopped_after_first_429" : "inactive",
+      triggered_by: rateLimitResult ? {
+        model: rateLimitResult.model,
+        case_id: rateLimitResult.case_id,
+        retry_after_ms: Number.isSafeInteger(rateLimitResult.error.retryAfterMs)
+          ? rateLimitResult.error.retryAfterMs
+          : null,
+        provider_error_code: rateLimitResult.error.providerErrorCode ?? null
+      } : null,
+      skipped_models: rateLimitResult ? models.slice(rateLimitedModelIndex + 1) : []
+    },
+    rate_limited: Boolean(rateLimitResult),
     leaderboard: buildLeaderboard(models, results),
     results,
     limitations: [
-      "The first two Node.js coding tasks are checked against independent hidden node:test cases inside a network-disabled Docker container with resource limits.",
+      "The three Node.js coding tasks are checked against independent hidden node:test cases inside a network-disabled Docker container with resource limits.",
       "The Rhino ES5 task is statically screened only; it is not run because the MessengerBotR runtime and API2 event environment are not present in this CI sandbox.",
       "Free model availability and provider limits can change. A failed request is availability data, not a zero-quality model score."
     ]
@@ -570,7 +722,9 @@ async function main() {
 
   process.stdout.write(JSON.stringify({
     report: outputPath,
+    status: report.status,
     rate_limited: report.rate_limited,
+    availability: report.availability,
     leaderboard: report.leaderboard
   }, null, 2) + "\n");
 
