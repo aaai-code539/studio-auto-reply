@@ -82,6 +82,21 @@ The response's `_studio` object reports the selected `task_mode`, `provider_rout
 - Configure CORS only for known browser origins. Native Android clients do not require CORS.
 - Nexus-99 agent mode has a bounded orchestration loop with an allowlisted calculator and static code-pattern checks. Code-X can additionally receive a bounded in-memory virtual workspace (`workspace` object) and use `workspace_list`, `workspace_read`, and `workspace_write` tools to inspect and revise supplied files. Workspace paths reject absolute paths and traversal; the workspace is limited to 30 files and 300000 total characters. Changes are returned in `_studio.agent.workspace`. For execution, configure the isolated remote runner described below. The gateway never evaluates model-generated source code in its own process. The legacy Termux queue remains available only when no remote runner URL is configured.
 
+## Code-X candidate model screening
+
+Use the direct OpenRouter screening script to compare the same three coding tasks across candidate models. The defaults are `z-ai/glm-5.4:free`, `particle-ai/particle-1:free`, and `recursive/flint-v1.1:free`; override them with the comma-separated `CODE_BENCHMARK_MODELS` environment variable.
+
+```sh
+cd ~/studio-auto-reply/backend
+export OPENROUTER_API_KEY="YOUR_OPENROUTER_API_KEY"
+npm run benchmark:code-models
+unset OPENROUTER_API_KEY
+```
+
+The report is saved under `benchmarks/results/` with restrictive file permissions. Requests are sequential and spaced by 3.5 seconds. The run stops after the first HTTP 429 to avoid consuming additional free-tier quota. The key is read only from the environment and is never written to the report.
+
+The screening rubric checks implementation requirements, concurrency patterns, Rhino ES5 constraints, and response truncation. It does **not** execute generated code and must not be treated as proof of correctness or as an automatic production-model selector. Production selection requires the same candidates to pass isolated execution tests and a review of the generated behavior. Free-model availability, provider limits, and model aliases can change.
+
 ## Nexus-99 capability benchmark
 
 Run the formal-logic, probability, debate, code-implementation, concurrent-debugging, and MessengerBot Rhino ES5 checks:
