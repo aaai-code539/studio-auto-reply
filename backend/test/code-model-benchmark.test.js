@@ -1,0 +1,158 @@
+"use strict";
+
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const {
+  DEFAULT_MODELS,
+  parseModelList,
+  extractResponseText,
+  requestCompletion,
+  runBenchmark
+} = require("../benchmarks/code-model-benchmark");
+
+test("default model candidates use currently documented free OpenRouter IDs", () => {
+  assert.deepEqual(DEFAULT_MODELS, [
+    "z-ai/glm-5.4:free",
+    "particle-ai/particle-1:free",
+    "recursive/flint-v1.1:free"
+  ]);
+  assert.deepEqual(parseModelList("  model-a:free, model-b:free "), [
+    "model-a:free",
+    "model-b:free"
+  ]);
+});
+
+test("model list rejects malformed, duplicate, and excessive candidates", () => {
+  assert.throws(() => parseModelList("valid/model:free,"));
+  assert.throws(() => parseModelList("same/model:free,same/model:free"), /duplicate/);
+  assert.throws(() => parseModelList("a:free,b:free,c:free,d:free,e:free,f:free,g:free,h:free,i:free"));
+  assert.throws(() => parseModelList("bad model:free"));
+});
+
+test("response text extraction supports string and text-part content", () => {
+  assert.equal(extractResponseText("hello"), "hello");
+  assert.equal(extractResponseText([
+    { type: "text", text: "first" },
+    { type: "image", image_url: "not-used" },
+    { type: "text", text: "second" }
+  ]), "firstsecond");
+  assert.equal(extractResponseText(null), "");
+});
+
+test("requestCompletion sends the selected model and extracts provider output", async () => {
+  let request;
+  const result = await requestCompletion({
+    model: "candidate/model:free",
+    prompt: "Write a function.",
+    apiKey: "test-secret",
+    timeoutMs: 1000,
+    fetchImpl: async (url, options) => {
+      request = { url, options, body: JSON.parse(options.body) };
+      return new Response(JSON.stringify({
+        choices: [{
+          message: { role: "assistant", content: [{ type: "text", text: "function answer() {}" }] },
+          finish_reason: "stop"
+        }],
+        usage: { prompt_tokens: 10, completion_tokens: 5, total_tokens: 15 }
+      }), { status: 200, headers: { "content-type": "application/json" } });
+    }
+  });
+
+  assert.equal(request.url, "https://openrouter.ai/api/v1/chat/completions");
+  assert.equal(request.options.headers.authorization, "Bearer test-secret");
+  assert.equal(request.body.model, "candidate/model:free");
+  assert.equal(request.body.temperature, 0.1);
+  assert.equal(result.content, "function answer() {}");
+  assert.equal(result.finishReason, "stop");
+  assert.equal(result.usage.total_tokens, 15);
+});
+
+test("requestCompletion reports HTTP failures without exposing provider response bodies", async () => {
+  await assert.rejects(
+    requestCompletion({
+      model: "candidate/model:free",
+      prompt: "prompt",
+      apiKey: "test-secret",
+      timeoutMs: 1000,
+      fetchImpl: async () => new Response(JSON.stringify({
+        error: { message: "private provider diagnostic" }
+      }), { status: 429 })
+    }),
+    (error) => {
+      assert.equal(error.statusCode, 429);
+      assert.doesNotMatch(error.message, /private provider diagnostic/);
+      return true;
+    }
+  );
+});
+
+test("runBenchmark scores each candidate with the same cases", async () => {
+  const caseDefinition = {
+    id: "group-by-stable",
+    evaluatorId: "coding-implementation",
+    prompt: "Implement groupByStable."
+  };
+  const fence = String.fromCharCode(96, 96, 96);
+  const answer = [
+    "The algorithm never mutates the input array.",
+    fence + "js",
+    "function groupByStable(items, keySelector) {",
+    "  if (!Array.isArray(items) || typeof keySelector !== 'function') throw new TypeError('invalid');",
+    "  const groups = Object.create(null);",
+    "  for (const item of items) {",
+    "    const key = String(keySelector(item));",
+    "    if (!Object.prototype.hasOwnProperty.call(groups, key)) groups[key] = [];",
+    "    groups[key].push(item);",
+    "  }",
+    "  return groups;",
+    "}",
+    fence,
+    fence + "js",
+    "const key = '__proto__';",
+    fence,
+    "node --test groupByStable.test.js"
+  ].join("\n");
+
+  let calls = 0;
+  const report = await runBenchmark({
+    models: ["candidate/one:free", "candidate/two:free"],
+    cases: [caseDefinition],
+    apiKey: "test-secret",
+    intervalMs: 0,
+    fetchImpl: async (_url, options) => {
+      calls += 1;
+      assert.equal(JSON.parse(options.body).messages[0].content, caseDefinition.prompt);
+      return new Response(JSON.stringify({
+        choices: [{ message: { content: answer }, finish_reason: "stop" }],
+        usage: { total_tokens: 100 }
+      }), { status: 200 });
+    }
+  });
+
+  assert.equal(calls, 2);
+  assert.equal(report.results.length, 2);
+  assert.equal(report.leaderboard[0].score_percent, 100);
+  assert.equal(report.leaderboard[0].attempted_cases, 1);
+});
+
+test("runBenchmark stops after HTTP 429 to avoid consuming more free-tier quota", async () => {
+  let calls = 0;
+  const report = await runBenchmark({
+    models: ["candidate/one:free", "candidate/two:free"],
+    cases: [
+      { id: "case-one", evaluatorId: "unknown", prompt: "one" },
+      { id: "case-two", evaluatorId: "unknown", prompt: "two" }
+    ],
+    apiKey: "test-secret",
+    intervalMs: 0,
+    fetchImpl: async () => {
+      calls += 1;
+      return new Response("rate limited", { status: 429 });
+    }
+  });
+
+  assert.equal(calls, 1);
+  assert.equal(report.rate_limited, true);
+  assert.equal(report.results.length, 1);
+  assert.equal(report.leaderboard[1].attempted_cases, 0);
+});
