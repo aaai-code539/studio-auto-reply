@@ -8,7 +8,8 @@ const {
   parseModelList,
   extractResponseText,
   requestCompletion,
-  runBenchmark
+  runBenchmark,
+  executeGeneratedCode
 } = require("../benchmarks/code-model-benchmark");
 const { evaluateSemanticChecks } = require("../benchmarks/nexus99-evaluator");
 
@@ -195,6 +196,59 @@ test("bounded-config-parser is executed in the isolated test runner", async () =
   assert.equal(calls, 1);
   assert.equal(report.results[0].execution.status, "passed");
   assert.equal(report.results[0].checks.at(-1).name, "격리 환경 독립 실행 테스트");
+});
+
+test("real Docker harness executes cache invalidation hidden tests", async (t) => {
+  const { spawnSync } = require("node:child_process");
+  const probe = spawnSync("docker", ["version"], {
+    encoding: "utf8",
+    timeout: 5000,
+    windowsHide: true
+  });
+  if (probe.error || probe.status !== 0) {
+    t.skip("Docker daemon is not available in this environment.");
+    return;
+  }
+
+  const pull = spawnSync("docker", ["pull", "node:22-alpine"], {
+    encoding: "utf8",
+    timeout: 120000,
+    maxBuffer: 128000,
+    windowsHide: true
+  });
+  assert.equal(pull.status, 0, String(pull.stderr || pull.stdout || "Docker image pull failed."));
+
+  const source = [
+    "```js",
+    "function createInvalidatableCache(fetchValue) {",
+    "  if (typeof fetchValue !== 'function') throw new TypeError('fetchValue must be a function');",
+    "  const values = new Map();",
+    "  const pending = new Map();",
+    "  return {",
+    "    get(key) {",
+    "      if (values.has(key)) return Promise.resolve(values.get(key));",
+    "      if (pending.has(key)) return pending.get(key);",
+    "      const request = Promise.resolve().then(() => fetchValue(key)).then((value) => {",
+    "        if (pending.get(key) === request) values.set(key, value);",
+    "        return value;",
+    "      }).finally(() => {",
+    "        if (pending.get(key) === request) pending.delete(key);",
+    "      });",
+    "      pending.set(key, request);",
+    "      return request;",
+    "    },",
+    "    invalidate(key) { values.delete(key); pending.delete(key); }",
+    "  };",
+    "}",
+    "module.exports = createInvalidatableCache;",
+    "```"
+  ].join("\n");
+
+  const result = await executeGeneratedCode("versioned-cache-invalidation", source);
+  assert.equal(result.status, "passed", result.stderr || result.stdout);
+  assert.equal(result.exitCode, 0);
+  assert.match(result.stdout, /# pass 4/);
+  assert.match(result.stdout, /# fail 0/);
 });
 
 test("default model candidates use currently documented free OpenRouter IDs", () => {
