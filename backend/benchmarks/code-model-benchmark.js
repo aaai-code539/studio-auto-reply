@@ -11,6 +11,21 @@ const DEFAULT_INTERVAL_MS = 3500;
 const DEFAULT_TIMEOUT_MS = 90000;
 const MAX_CANDIDATES = 8;
 
+const QUALITY_TARGET = Object.freeze({
+  name: "Claude Opus 5.5-class coding capability",
+  status: "aspirational_benchmark_target",
+  dimensions: Object.freeze([
+    "repository_level_reasoning",
+    "root_cause_debugging",
+    "implementation_correctness",
+    "test_design_and_execution",
+    "security_and_concurrency",
+    "multi_step_agent_reliability",
+    "maintainability_and_change_safety"
+  ]),
+  acceptance: "Do not claim target attainment from one run or static checks. Require repeated independent runs, executable tests, and human review of task correctness."
+});
+
 const DEFAULT_MODELS = Object.freeze([
   "z-ai/glm-5.3:free",
   "particle-ai/particle-1:free",
@@ -477,7 +492,8 @@ async function runBenchmark({
 
   return {
     benchmark: "STUDIO Code-X candidate screening",
-    version: 1,
+    version: 2,
+    quality_target: QUALITY_TARGET,
     created_at: new Date().toISOString(),
     models,
     cases: cases.map((testCase) => testCase.id),
