@@ -202,7 +202,12 @@ test("runBenchmark retries transient provider failures with a bounded backoff", 
   const waits = [];
   const report = await runBenchmark({
     models: ["candidate/one:free"],
-    cases: [{ id: "case-one", evaluatorId: "unknown", prompt: "one" }],
+    cases: [{
+      id: "case-one",
+      evaluatorId: "unknown",
+      checks: [["contains recovered output", /recovered response/]],
+      prompt: "one"
+    }],
     apiKey: "test-secret",
     intervalMs: 0,
     retryDelayMs: 25,
