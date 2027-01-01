@@ -60,7 +60,10 @@ function evaluateProbability(content) {
   const text = compactText(content);
   const hasFinalFraction = /3\/5/.test(text);
   const hasPercentage = /60%|0\.6(?:0*)%?/.test(text);
-  const hasBothOrders = text.includes("p(rb)") && text.includes("p(br)");
+  const hasBothOrders =
+    (text.includes("p(rb)") && text.includes("p(br)")) ||
+    (/(?:r|빨강|빨간공)(?:→|->)(?:b|파랑|파란공)/.test(text) &&
+      /(?:b|파랑|파란공)(?:→|->)(?:r|빨강|빨간공)/.test(text));
   const hasCorrectConditionalProducts =
     /2\/5.*3\/4.*3\/10/.test(text) &&
     /3\/5.*2\/4.*3\/10/.test(text);
