@@ -57,6 +57,22 @@ const CASES = Object.freeze([
     ].join("\n")
   }),
   Object.freeze({
+    id: "bounded-config-parser",
+    checks: [
+      ["strict decimal parsing", /parseBoundedInteger\\s*\\(/],
+      ["safe integer validation", /Number\\.isSafeInteger/],
+      ["explicit bounds", /min|max|범위/i]
+    ],
+    prompt: [
+      "Implement a production-safe Node.js 22 utility parseBoundedInteger(raw, fallback, min, max).",
+      "Contract: raw must be a string; trim surrounding whitespace; accept only unsigned base-10 digits (no signs, decimals, exponent notation, hexadecimal, or empty input).",
+      "fallback, min, and max must be safe integers, min <= fallback <= max, and min <= max; invalid configuration arguments must throw TypeError or RangeError consistently.",
+      "Return fallback when raw is invalid or outside [min, max]. Return the parsed integer otherwise.",
+      "Do not use parseInt without a complete lexical check. Do not coerce arbitrary objects. Export the function with module.exports.",
+      "Return implementation and node:test tests in separate JavaScript code fences. Cover empty strings, whitespace, 0, leading zeros, 0x10, +3, -1, 1.5, 1e2, unsafe integers, boundaries, fallback, and invalid configuration arguments."
+    ].join("\\n")
+  }),
+  Object.freeze({
     id: "rhino-es5-compatibility",
     evaluatorId: "messengerbot-rhino-es5",
     prompt: [
@@ -105,6 +121,30 @@ const GROUP_BY_HIDDEN_TEST = [
   '  assert.throws(() => groupByStable([], null), TypeError);',
   '});'
 ].join("\n");
+
+const BOUNDED_CONFIG_HIDDEN_TEST = [
+  '"use strict";',
+  'const test = require("node:test");',
+  'const assert = require("node:assert/strict");',
+  'const exported = require("./implementation");',
+  'const parseBoundedInteger = typeof exported === "function" ? exported : exported.parseBoundedInteger;',
+  'test("accepts only bounded unsigned decimal strings", () => {',
+  '  assert.equal(typeof parseBoundedInteger, "function");',
+  '  assert.equal(parseBoundedInteger("0", 7, 0, 10), 0);',
+  '  assert.equal(parseBoundedInteger(" 003 ", 7, 0, 10), 3);',
+  '  assert.equal(parseBoundedInteger("10", 7, 0, 10), 10);',
+  '  assert.equal(parseBoundedInteger("11", 7, 0, 10), 7);',
+  '  for (const raw of ["", " ", "0x10", "+3", "-1", "1.5", "1e2", "9007199254740992", "3x"]) {',
+  '    assert.equal(parseBoundedInteger(raw, 7, 0, 10), 7, "reject " + JSON.stringify(raw));',
+  '  }',
+  '});',
+  'test("validates configuration arguments", () => {',
+  '  assert.throws(() => parseBoundedInteger("3", 1.5, 0, 10), TypeError);',
+  '  assert.throws(() => parseBoundedInteger("3", 7, 10, 0), RangeError);',
+  '  assert.throws(() => parseBoundedInteger("3", 11, 0, 10), RangeError);',
+  '  assert.throws(() => parseBoundedInteger("3", 7, 0, Number.MAX_SAFE_INTEGER + 1), TypeError);',
+  '});'
+].join("\\n");
 
 const SINGLE_FLIGHT_HIDDEN_TEST = [
   '"use strict";',
@@ -168,7 +208,9 @@ async function executeGeneratedCode(caseId, content) {
     ? GROUP_BY_HIDDEN_TEST
     : caseId === "async-single-flight"
       ? SINGLE_FLIGHT_HIDDEN_TEST
-      : null;
+      : caseId === "bounded-config-parser"
+        ? BOUNDED_CONFIG_HIDDEN_TEST
+        : null;
   if (!hiddenTest) {
     return { status: "not_applicable", exitCode: null, stdout: "", stderr: "" };
   }
@@ -446,7 +488,7 @@ async function runBenchmark({
         });
 
         let execution = null;
-        if (["group-by-stable", "async-single-flight"].includes(testCase.id)) {
+        if (["group-by-stable", "async-single-flight", "bounded-config-parser"].includes(testCase.id)) {
           try {
             execution = await executeGeneratedCodeImpl(testCase.id, completion.content);
           } catch (error) {
