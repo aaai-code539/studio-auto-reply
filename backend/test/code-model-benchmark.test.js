@@ -28,14 +28,14 @@ test("bounded-config-parser is executed in the isolated test runner", async () =
     "  if (fallback < min || fallback > max) throw new RangeError('fallback outside range');",
     "  if (typeof raw !== 'string') return fallback;",
     "  const value = raw.trim();",
-    "  if (!/^\\\\d+$/.test(value)) return fallback;",
+    "  if (!/^\\d+$/.test(value)) return fallback;",
     "  const parsed = Number(value);",
     "  if (!Number.isSafeInteger(parsed) || parsed < min || parsed > max) return fallback;",
     "  return parsed;",
     "}",
     "module.exports = parseBoundedInteger;",
     fence
-  ].join("\\n");
+  ].join("\n");
   let calls = 0;
   const report = await runBenchmark({
     models: ["candidate/one:free"],
