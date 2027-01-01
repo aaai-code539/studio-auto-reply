@@ -41,6 +41,7 @@ test("bounded-config-parser is executed in the isolated test runner", async () =
     models: ["candidate/one:free"],
     cases: [{
       id: "bounded-config-parser",
+      evaluatorId: "coding-implementation",
       checks: [["function", /parseBoundedInteger/]],
       prompt: "Implement parser."
     }],
