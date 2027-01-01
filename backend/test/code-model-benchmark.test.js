@@ -191,7 +191,7 @@ test("runBenchmark scores each candidate with the same cases", async () => {
   assert.equal(report.results.length, 2);
   assert.equal(report.leaderboard[0].score_percent, 100);
   assert.equal(report.leaderboard[0].attempted_cases, 1);
-  assert.equal(report.version, 2);
+  assert.equal(report.version, 3);
   assert.equal(report.quality_target.status, "aspirational_benchmark_target");
   assert.equal(report.results[0].execution.status, "passed");
   assert.equal(report.results[0].checks.at(-1).name, "격리 환경 독립 실행 테스트");
