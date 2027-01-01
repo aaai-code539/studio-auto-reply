@@ -130,3 +130,20 @@ The remote runner executes each job in a fresh container with no network, a read
 Termux remains an optional fallback only when `CODE_RUNNER_URL` is not configured. It uses a bounded in-memory queue and outbound HTTPS polling. The queue is lost on gateway restart, and execution is not sandboxed: a submitted script can access files, credentials and network resources available to the Android user. Do not use this path for untrusted code.\n\n## Current integration boundary
 
 The Android app still calls its configured provider directly. This backend is not connected to Android yet. The next integration change should add an opt-in STUDIO Gateway endpoint setting and preserve the current direct-provider path as a rollback option. Do not put provider keys in the Android app or repository.
+
+
+## Code-X quality target: Claude Opus 5.5-class
+
+The target is an aspirational capability benchmark, not a claim that Code-X uses Claude or has already reached equivalent performance. The evaluation dimensions are:
+
+1. Repository-level reasoning: follow existing architecture and constraints across files.
+2. Root-cause debugging: reproduce a failure, isolate the cause, and add a regression test.
+3. Implementation correctness: satisfy functional requirements and boundary cases.
+4. Test design and execution: create independent tests and report actual execution evidence.
+5. Security and concurrency: handle untrusted inputs, races, resource limits, and failure cleanup.
+6. Multi-step agent reliability: plan, inspect, edit, run checks, interpret failures, and iterate without losing state.
+7. Maintainability and change safety: minimize scope, preserve compatibility, and make rollback straightforward.
+
+A single model response or one benchmark run is insufficient to claim attainment. The acceptance gate requires at least three independent runs per candidate, executable hidden tests for implementation tasks, explicit separation of provider availability failures from quality scores, and human review of correctness and maintainability. Static keyword checks are diagnostic signals only and must not be treated as proof of correctness.
+
+The benchmark report includes a `quality_target` descriptor so results remain clearly labeled as aspirational until the acceptance gate is met. Production routing must not change solely because a candidate wins one run.
