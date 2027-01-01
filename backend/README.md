@@ -82,20 +82,25 @@ The response's `_studio` object reports the selected `task_mode`, `provider_rout
 - Configure CORS only for known browser origins. Native Android clients do not require CORS.
 - Nexus-99 agent mode has a bounded orchestration loop with an allowlisted calculator and static code-pattern checks. Code-X can additionally receive a bounded in-memory virtual workspace (`workspace` object) and use `workspace_list`, `workspace_read`, and `workspace_write` tools to inspect and revise supplied files. Workspace paths reject absolute paths and traversal; the workspace is limited to 30 files and 300000 total characters. Changes are returned in `_studio.agent.workspace`. For execution, configure the isolated remote runner described below. The gateway never evaluates model-generated source code in its own process. The legacy Termux queue remains available only when no remote runner URL is configured.
 
-## Code-X candidate model screening
+## Code-X candidate model benchmark
 
-Use the direct OpenRouter screening script to compare the same three coding tasks across candidate models. The defaults are `z-ai/glm-5.4:free`, `particle-ai/particle-1:free`, and `recursive/flint-v1.1:free`; override them with the comma-separated `CODE_BENCHMARK_MODELS` environment variable.
+The benchmark compares four currently listed free OpenRouter coding candidates: `z-ai/glm-5.3:free`, `particle-ai/particle-1:free`, `recursive/flint-v1.1:free`, and `nvidia/nemotron-3.5-lightning:free`. Override the list with comma-separated `CODE_BENCHMARK_MODELS` values.
+
+It evaluates stable grouping, async single-flight cache correctness, and MessengerBotR Rhino ES5 compatibility. The first two implementations are run against independent hidden `node:test` cases in a network-disabled Docker container with resource limits. The Rhino task is statically checked only because this CI environment does not provide the MessengerBotR API2 runtime.
+
+Run manually with `OPENROUTER_API_KEY` in the environment:
 
 ```sh
-cd ~/studio-auto-reply/backend
-export OPENROUTER_API_KEY="YOUR_OPENROUTER_API_KEY"
+cd backend
+npm test
+npm run check
+docker pull node:22-alpine
 npm run benchmark:code-models
-unset OPENROUTER_API_KEY
 ```
 
-The report is saved under `benchmarks/results/` with restrictive file permissions. Requests are sequential and spaced by 3.5 seconds. The run stops after the first HTTP 429 to avoid consuming additional free-tier quota. The key is read only from the environment and is never written to the report.
+A GitHub Actions workflow also runs on demand or when benchmark files are pushed to `feature/nexus99-gateway`; it uses the repository secret `OPENROUTER_API_KEY` and uploads the JSON report as an artifact. Requests are sequential and spaced by 3.5 seconds. The run stops after HTTP 429. The key is never written to the report.
 
-The screening rubric checks implementation requirements, concurrency patterns, Rhino ES5 constraints, and response truncation. It does **not** execute generated code and must not be treated as proof of correctness or as an automatic production-model selector. Production selection requires the same candidates to pass isolated execution tests and a review of the generated behavior. Free-model availability, provider limits, and model aliases can change.
+Scores combine explicit static checks with independent execution results. Provider errors and unavailable endpoints are availability failures, not zero-quality model scores. This is a small reproducible screening suite, not a universal coding benchmark; review the generated output and repeated runs before changing production routing. Free-model availability and aliases can change.
 
 ## Nexus-99 capability benchmark
 

@@ -12,9 +12,10 @@ const {
 
 test("default model candidates use currently documented free OpenRouter IDs", () => {
   assert.deepEqual(DEFAULT_MODELS, [
-    "z-ai/glm-5.4:free",
+    "z-ai/glm-5.3:free",
     "particle-ai/particle-1:free",
-    "recursive/flint-v1.1:free"
+    "recursive/flint-v1.1:free",
+    "nvidia/nemotron-3.5-lightning:free"
   ]);
   assert.deepEqual(parseModelList("  model-a:free, model-b:free "), [
     "model-a:free",
@@ -98,11 +99,11 @@ test("runBenchmark scores each candidate with the same cases", async () => {
     fence + "js",
     "function groupByStable(items, keySelector) {",
     "  if (!Array.isArray(items) || typeof keySelector !== 'function') throw new TypeError('invalid');",
-    "  const groups = Object.create(null);",
+    "  const groups = new Map();",
     "  for (const item of items) {",
     "    const key = String(keySelector(item));",
-    "    if (!Object.prototype.hasOwnProperty.call(groups, key)) groups[key] = [];",
-    "    groups[key].push(item);",
+    "    if (!groups.has(key)) groups.set(key, []);",
+    "    groups.get(key).push(item);",
     "  }",
     "  return groups;",
     "}",
@@ -119,6 +120,7 @@ test("runBenchmark scores each candidate with the same cases", async () => {
     cases: [caseDefinition],
     apiKey: "test-secret",
     intervalMs: 0,
+    executeGeneratedCodeImpl: async () => ({ status: "passed", exitCode: 0, stdout: "4 tests passed", stderr: "" }),
     fetchImpl: async (_url, options) => {
       calls += 1;
       assert.equal(JSON.parse(options.body).messages[0].content, caseDefinition.prompt);
@@ -133,6 +135,8 @@ test("runBenchmark scores each candidate with the same cases", async () => {
   assert.equal(report.results.length, 2);
   assert.equal(report.leaderboard[0].score_percent, 100);
   assert.equal(report.leaderboard[0].attempted_cases, 1);
+  assert.equal(report.results[0].execution.status, "passed");
+  assert.equal(report.results[0].checks.at(-1).name, "격리 환경 독립 실행 테스트");
 });
 
 test("runBenchmark stops after HTTP 429 to avoid consuming more free-tier quota", async () => {

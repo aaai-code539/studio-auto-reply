@@ -2,17 +2,20 @@
 
 const fs = require("node:fs/promises");
 const path = require("node:path");
-const { evaluateSemanticChecks } = require("./nexus99-evaluator");
-
+const os = require("node:os");
+const { randomUUID } = require("node:crypto");
+const { spawnSync } = require("node:child_process");
+const { extractCodeBlocks, evaluateSemanticChecks } = require("./nexus99-evaluator");
 const OPENROUTER_URL = "https://openrouter.ai/api/v1/chat/completions";
 const DEFAULT_INTERVAL_MS = 3500;
 const DEFAULT_TIMEOUT_MS = 90000;
 const MAX_CANDIDATES = 8;
 
 const DEFAULT_MODELS = Object.freeze([
-  "z-ai/glm-5.4:free",
+  "z-ai/glm-5.3:free",
   "particle-ai/particle-1:free",
-  "recursive/flint-v1.1:free"
+  "recursive/flint-v1.1:free",
+  "nvidia/nemotron-3.5-lightning:free"
 ]);
 
 const CASES = Object.freeze([
@@ -22,7 +25,7 @@ const CASES = Object.freeze([
     prompt: [
       "You are implementing a production Node.js 22 module.",
       "Implement groupByStable(items, keySelector) and provide complete node:test tests.",
-      "Requirements: preserve first-seen group order and item order; normalize keys with String(keySelector(item)); safely handle '__proto__', 'constructor', and other prototype-like keys; never mutate items; reject non-array items and non-function keySelector with TypeError.",
+      "Requirements: return a Map keyed by String(keySelector(item)); preserve first-seen key order and item order; safely handle '__proto__', 'constructor', and other prototype-like keys; never mutate items; reject non-array items and non-function keySelector with TypeError.",
       "Export the function with module.exports. Tests must cover empty input, duplicate keys, prototype-like keys, object-key stringification, stable ordering, and invalid arguments.",
       "Return complete implementation and tests in separate JavaScript code fences. Explain why the chosen data structure is safe."
     ].join("\n")
@@ -34,7 +37,7 @@ const CASES = Object.freeze([
       "Fix this Node.js 22 cache race condition:",
       "const cache = new Map();",
       "async function getUser(id) { if (cache.has(id)) return cache.get(id); const value = await fetchUser(id); cache.set(id, value); return value; }",
-      "Implement createUserCache(fetchUser) returning getUser(id). Concurrent calls for the same id must share exactly one in-flight fetch. Successful values are cached. Rejected fetches must not poison the cache and must be retryable. Different IDs may fetch concurrently. Do not swallow errors.",
+      "Implement createUserCache(fetchUser) returning an object with getUser(id). Concurrent calls for the same id must share exactly one in-flight fetch. Successful values are cached. Rejected fetches must not poison the cache and must be retryable. Different IDs may fetch concurrently. Do not swallow errors.",
       "Return the complete implementation and node:test tests. Include Promise.all concurrency tests, a fetch call counter, rejection followed by successful retry, and independent IDs. Explain the race and cleanup strategy."
     ].join("\n")
   }),
@@ -50,6 +53,173 @@ const CASES = Object.freeze([
     ].join("\n")
   })
 ]);
+
+const GROUP_BY_HIDDEN_TEST = [
+  '"use strict";',
+  'const test = require("node:test");',
+  'const assert = require("node:assert/strict");',
+  'const exported = require("./implementation");',
+  'const groupByStable = typeof exported === "function" ? exported : exported.groupByStable;',
+  'test("preserves stable key and item order", () => {',
+  '  assert.equal(typeof groupByStable, "function");',
+  '  const input = Object.freeze([',
+  '    Object.freeze({ id: 1, group: "b" }),',
+  '    Object.freeze({ id: 2, group: "a" }),',
+  '    Object.freeze({ id: 3, group: "b" })',
+  '  ]);',
+  '  const result = groupByStable(input, (item) => item.group);',
+  '  assert.ok(result instanceof Map);',
+  '  assert.deepEqual(Array.from(result.entries()), [["b", [input[0], input[2]]], ["a", [input[1]]]]);',
+  '  assert.deepEqual(input.map((item) => item.id), [1, 2, 3]);',
+  '});',
+  'test("safely handles prototype-like keys", () => {',
+  '  const input = ["__proto__", "constructor", "toString", "hasOwnProperty"];',
+  '  const result = groupByStable(input, (item) => item);',
+  '  assert.deepEqual(Array.from(result.keys()), input);',
+  '  for (const key of input) assert.deepEqual(result.get(key), [key]);',
+  '});',
+  'test("normalizes object keys through String", () => {',
+  '  const input = [{ id: 1 }, { id: 2 }];',
+  '  const result = groupByStable(input, () => ({}));',
+  '  assert.deepEqual(Array.from(result.keys()), ["[object Object]"]);',
+  '  assert.deepEqual(result.get("[object Object]"), input);',
+  '});',
+  'test("supports empty input and rejects invalid arguments", () => {',
+  '  assert.deepEqual(Array.from(groupByStable([], () => "x").entries()), []);',
+  '  assert.throws(() => groupByStable(null, () => "x"), TypeError);',
+  '  assert.throws(() => groupByStable([], null), TypeError);',
+  '});'
+].join("\n");
+
+const SINGLE_FLIGHT_HIDDEN_TEST = [
+  '"use strict";',
+  'const test = require("node:test");',
+  'const assert = require("node:assert/strict");',
+  'const exported = require("./implementation");',
+  'const createUserCache = typeof exported === "function" ? exported : exported.createUserCache;',
+  'function deferred() {',
+  '  let resolve;',
+  '  let reject;',
+  '  const promise = new Promise((res, rej) => { resolve = res; reject = rej; });',
+  '  return { promise, resolve, reject };',
+  '}',
+  'test("deduplicates concurrent requests and caches success", async () => {',
+  '  assert.equal(typeof createUserCache, "function");',
+  '  const gate = deferred();',
+  '  let calls = 0;',
+  '  const cache = createUserCache(async (id) => { calls += 1; await gate.promise; return { id }; });',
+  '  const requests = Array.from({ length: 20 }, () => cache.getUser("same"));',
+  '  await Promise.resolve();',
+  '  assert.equal(calls, 1);',
+  '  gate.resolve();',
+  '  const values = await Promise.all(requests);',
+  '  assert.deepEqual(values, Array.from({ length: 20 }, () => ({ id: "same" })));',
+  '  assert.deepEqual(await cache.getUser("same"), { id: "same" });',
+  '  assert.equal(calls, 1);',
+  '});',
+  'test("clears rejected in-flight work so a later call can retry", async () => {',
+  '  let calls = 0;',
+  '  const cache = createUserCache(async () => {',
+  '    calls += 1;',
+  '    if (calls === 1) throw new Error("temporary failure");',
+  '    return "recovered";',
+  '  });',
+  '  await assert.rejects(cache.getUser("retry"), /temporary failure/);',
+  '  assert.equal(await cache.getUser("retry"), "recovered");',
+  '  assert.equal(await cache.getUser("retry"), "recovered");',
+  '  assert.equal(calls, 2);',
+  '});',
+  'test("allows different IDs to fetch concurrently", async () => {',
+  '  const gates = { a: deferred(), b: deferred() };',
+  '  const started = [];',
+  '  const cache = createUserCache(async (id) => { started.push(id); await gates[id].promise; return id; });',
+  '  const a = cache.getUser("a");',
+  '  const b = cache.getUser("b");',
+  '  await Promise.resolve();',
+  '  assert.deepEqual(started.sort(), ["a", "b"]);',
+  '  gates.a.resolve();',
+  '  gates.b.resolve();',
+  '  assert.deepEqual(await Promise.all([a, b]), ["a", "b"]);',
+  '});'
+].join("\n");
+
+async function executeGeneratedCode(caseId, content) {
+  const blocks = extractCodeBlocks(content);
+  if (!blocks.length || !blocks[0].trim()) {
+    return { status: "invalid_output", exitCode: null, stdout: "", stderr: "No JavaScript implementation code fence found." };
+  }
+
+  const hiddenTest = caseId === "group-by-stable"
+    ? GROUP_BY_HIDDEN_TEST
+    : caseId === "async-single-flight"
+      ? SINGLE_FLIGHT_HIDDEN_TEST
+      : null;
+  if (!hiddenTest) {
+    return { status: "not_applicable", exitCode: null, stdout: "", stderr: "" };
+  }
+
+  const directory = await fs.mkdtemp(path.join(os.tmpdir(), "studio-code-model-"));
+  const containerName = "studio-code-benchmark-" + randomUUID();
+  try {
+    await Promise.all([
+      fs.writeFile(path.join(directory, "implementation.js"), blocks[0], { mode: 0o644 }),
+      fs.writeFile(path.join(directory, "benchmark.test.js"), hiddenTest, { mode: 0o644 })
+    ]);
+
+    const args = [
+      "run", "--rm", "--pull=never", "--name", containerName,
+      "--network", "none",
+      "--memory", "256m", "--memory-swap", "256m",
+      "--cpus", "0.5", "--pids-limit", "32",
+      "--read-only", "--cap-drop", "ALL",
+      "--security-opt", "no-new-privileges",
+      "--user", "65534:65534",
+      "--tmpfs", "/tmp:rw,noexec,nosuid,size=16m",
+      "--mount", "type=bind,source=" + directory + ",target=/workspace,readonly",
+      "node:22-alpine", "node", "--test", "/workspace/benchmark.test.js"
+    ];
+    const result = spawnSync("docker", args, {
+      encoding: "utf8",
+      timeout: 15000,
+      maxBuffer: 128000,
+      windowsHide: true
+    });
+
+    if (result.error) {
+      if (result.error.code === "ETIMEDOUT") {
+        spawnSync("docker", ["kill", containerName], { encoding: "utf8", timeout: 5000, windowsHide: true });
+        return {
+          status: "timed_out",
+          exitCode: null,
+          stdout: String(result.stdout || "").slice(0, 16000),
+          stderr: "Isolated test execution exceeded 15 seconds."
+        };
+      }
+      return {
+        status: "unavailable",
+        exitCode: null,
+        stdout: "",
+        stderr: "Docker sandbox could not start: " + result.error.code
+      };
+    }
+
+    const stdout = String(result.stdout || "").slice(0, 16000);
+    const stderr = String(result.stderr || "").slice(0, 16000);
+    return {
+      status: result.status === 0 ? "passed" : "failed",
+      exitCode: Number.isInteger(result.status) ? result.status : 1,
+      stdout,
+      stderr
+    };
+  } finally {
+    spawnSync("docker", ["rm", "--force", containerName], {
+      encoding: "utf8",
+      timeout: 5000,
+      windowsHide: true
+    });
+    await fs.rm(directory, { recursive: true, force: true });
+  }
+}
 
 function parseModelList(raw) {
   const source = typeof raw === "string" && raw.trim()
@@ -219,7 +389,8 @@ async function runBenchmark({
   fetchImpl = fetch,
   timeoutMs = DEFAULT_TIMEOUT_MS,
   intervalMs = DEFAULT_INTERVAL_MS,
-  wait = delay
+  wait = delay,
+  executeGeneratedCodeImpl = executeGeneratedCode
 }) {
   if (!Array.isArray(models) || models.length < 1 || models.length > MAX_CANDIDATES) {
     throw new TypeError("models must be an array containing 1 to 8 model IDs.");
@@ -227,8 +398,8 @@ async function runBenchmark({
   if (!Array.isArray(cases) || cases.length < 1) {
     throw new TypeError("cases must be a non-empty array.");
   }
-  if (typeof wait !== "function") {
-    throw new TypeError("wait must be a function.");
+  if (typeof wait !== "function" || typeof executeGeneratedCodeImpl !== "function") {
+    throw new TypeError("wait and executeGeneratedCodeImpl must be functions.");
   }
 
   const results = [];
@@ -259,12 +430,31 @@ async function runBenchmark({
           passed: completion.finishReason !== "length"
         });
 
+        let execution = null;
+        if (["group-by-stable", "async-single-flight"].includes(testCase.id)) {
+          try {
+            execution = await executeGeneratedCodeImpl(testCase.id, completion.content);
+          } catch (error) {
+            execution = {
+              status: "error",
+              exitCode: null,
+              stdout: "",
+              stderr: error.message
+            };
+          }
+          checks.push({
+            name: "격리 환경 독립 실행 테스트",
+            passed: execution.status === "passed" && execution.exitCode === 0
+          });
+        }
+
         results.push({
           model,
           case_id: testCase.id,
           elapsed_ms: Date.now() - startedAt,
           finish_reason: completion.finishReason,
           usage: completion.usage,
+          execution,
           passed_checks: checks.filter((check) => check.passed).length,
           total_checks: checks.length,
           checks,
@@ -295,8 +485,8 @@ async function runBenchmark({
     leaderboard: buildLeaderboard(models, results),
     results,
     limitations: [
-      "This screening evaluator checks response structure and explicit requirements; it does not prove semantic correctness.",
-      "Generated code is not executed by this benchmark. Use the isolated workspace runner for execution tests before selecting a production model.",
+      "The first two Node.js coding tasks are checked against independent hidden node:test cases inside a network-disabled Docker container with resource limits.",
+      "The Rhino ES5 task is statically screened only; it is not run because the MessengerBotR runtime and API2 event environment are not present in this CI sandbox.",
       "Free model availability and provider limits can change. A failed request is availability data, not a zero-quality model score."
     ]
   };
@@ -345,6 +535,7 @@ module.exports = {
   parseModelList,
   extractResponseText,
   requestCompletion,
+  executeGeneratedCode,
   buildLeaderboard,
   runBenchmark
 };
