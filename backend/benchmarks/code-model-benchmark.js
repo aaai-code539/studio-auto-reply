@@ -467,14 +467,17 @@ async function requestCompletionWithRetry({
       });
       return { completion, attempts: attempt };
     } catch (error) {
-      if (attempt >= maxAttempts || error.retryable !== true) throw error;
+      if (attempt >= maxAttempts || error.retryable !== true) {
+        error.attempts = attempt;
+        throw error;
+      }
       await wait(retryDelayMs * attempt);
     }
   }
   throw new Error("Provider retry loop ended unexpectedly.");
 }
 
-function buildLeaderboard(models, results) {
+function buildLeaderboard(models, results, caseCount = 0) {
   const rateLimitResult = results.find((result) =>
     result.error?.category === "provider_rate_limited");
   const rateLimitedModelIndex = rateLimitResult
@@ -516,6 +519,7 @@ function buildLeaderboard(models, results) {
       availability_status: availabilityStatus,
       availability_failures: availabilityFailures,
       attempted_cases: modelResults.length,
+      skipped_cases: Math.max(0, caseCount - modelResults.length),
       completed_cases: successful.length,
       failed_cases: failedQualityCases,
       passed_checks: passedChecks,
@@ -573,8 +577,9 @@ async function runBenchmark({
   let rateLimitResult = null;
 
   for (const model of models) {
+    let modelUnavailable = false;
     for (const testCase of cases) {
-      if (rateLimitResult) break;
+      if (rateLimitResult || modelUnavailable) break;
       if (results.length > 0 && intervalMs > 0) {
         await wait(intervalMs);
       }
@@ -637,6 +642,7 @@ async function runBenchmark({
           model,
           case_id: testCase.id,
           elapsed_ms: Date.now() - startedAt,
+          request_attempts: Number.isSafeInteger(error.attempts) ? error.attempts : 1,
           error: {
             category: typeof error.category === "string"
               ? error.category
@@ -652,6 +658,8 @@ async function runBenchmark({
         });
         if (error.statusCode === 429 || error.category === "provider_rate_limited") {
           rateLimitResult = { model, case_id: testCase.id, error };
+        } else {
+          modelUnavailable = true;
         }
       }
     }
@@ -692,7 +700,7 @@ async function runBenchmark({
       skipped_models: rateLimitResult ? models.slice(rateLimitedModelIndex + 1) : []
     },
     rate_limited: Boolean(rateLimitResult),
-    leaderboard: buildLeaderboard(models, results),
+    leaderboard: buildLeaderboard(models, results, cases.length),
     results,
     limitations: [
       "The three Node.js coding tasks are checked against independent hidden node:test cases inside a network-disabled Docker container with resource limits.",
