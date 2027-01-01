@@ -3,7 +3,7 @@
 function normalizeText(value) {
   return String(value ?? "")
     .normalize("NFKC")
-    .replace(/\([%])/g, "$1")
+    .replace(/\\([%])/g, "$1")
     .replace(/[\u200B-\u200D\uFEFF]/g, "")
     .replace(/\u00A0/g, " ")
     .replace(/[ \t\r\n]+/g, " ")
