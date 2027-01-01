@@ -132,6 +132,7 @@ function evaluateMessengerBot(content) {
     /\.\.\./,
     /\b(?:Map|Set|Promise)\b/,
     /\beval\s*\(/,
+    /\x60/,
     /\bfor\s*\([^)]*\bof\b/
   ];
   const hasForbiddenSyntax = forbiddenPatterns.some((pattern) => pattern.test(code));
