@@ -562,7 +562,7 @@ async function runBenchmark({
         });
         const completion = request.completion;
         const checks = evaluateSemanticChecks(
-          { id: testCase.evaluatorId },
+          { id: testCase.evaluatorId, caseId: testCase.id },
           completion.content
         );
         checks.push({
