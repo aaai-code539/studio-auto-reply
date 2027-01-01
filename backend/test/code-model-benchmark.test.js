@@ -18,6 +18,50 @@ test("quality target is aspirational and requires repeated executable evidence",
   assert.match(QUALITY_TARGET.acceptance, /repeated independent runs/);
 });
 
+test("bounded-config-parser is executed in the isolated test runner", async () => {
+  const fence = String.fromCharCode(96, 96, 96);
+  const answer = [
+    fence + "js",
+    "function parseBoundedInteger(raw, fallback, min, max) {",
+    "  if (!Number.isSafeInteger(fallback) || !Number.isSafeInteger(min) || !Number.isSafeInteger(max)) throw new TypeError('safe integers required');",
+    "  if (min > max) throw new RangeError('invalid range');",
+    "  if (fallback < min || fallback > max) throw new RangeError('fallback outside range');",
+    "  if (typeof raw !== 'string') return fallback;",
+    "  const value = raw.trim();",
+    "  if (!/^\\d+$/.test(value)) return fallback;",
+    "  const parsed = Number(value);",
+    "  if (!Number.isSafeInteger(parsed) || parsed < min || parsed > max) return fallback;",
+    "  return parsed;",
+    "}",
+    "module.exports = parseBoundedInteger;",
+    fence
+  ].join("\n");
+  let calls = 0;
+  const report = await runBenchmark({
+    models: ["candidate/one:free"],
+    cases: [{
+      id: "bounded-config-parser",
+      evaluatorId: "coding-implementation",
+      checks: [["function", /parseBoundedInteger/]],
+      prompt: "Implement parser."
+    }],
+    apiKey: "test-secret",
+    intervalMs: 0,
+    executeGeneratedCodeImpl: async (caseId, content) => {
+      calls += 1;
+      assert.equal(caseId, "bounded-config-parser");
+      assert.equal(content, answer);
+      return { status: "passed", exitCode: 0, stdout: "2 tests passed", stderr: "" };
+    },
+    fetchImpl: async () => new Response(JSON.stringify({
+      choices: [{ message: { content: answer }, finish_reason: "stop" }]
+    }), { status: 200 })
+  });
+  assert.equal(calls, 1);
+  assert.equal(report.results[0].execution.status, "passed");
+  assert.equal(report.results[0].checks.at(-1).name, "격리 환경 독립 실행 테스트");
+});
+
 test("default model candidates use currently documented free OpenRouter IDs", () => {
   assert.deepEqual(DEFAULT_MODELS, [
     "z-ai/glm-5.3:free",
