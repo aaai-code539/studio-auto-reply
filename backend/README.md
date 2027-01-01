@@ -98,9 +98,9 @@ docker pull node:22-alpine
 npm run benchmark:code-models
 ```
 
-A GitHub Actions workflow also runs on demand or when benchmark files are pushed to `feature/nexus99-gateway`; it uses the repository secret `OPENROUTER_API_KEY` and uploads the JSON report as an artifact. Requests are sequential and spaced by 3.5 seconds. The run stops after HTTP 429. The key is never written to the report.
+A GitHub Actions workflow also runs on demand or when benchmark files are pushed to `feature/nexus99-gateway`; it uses the repository secret `OPENROUTER_API_KEY` and uploads the JSON report as an artifact. Requests are sequential and spaced by 3.5 seconds. Transient network failures and HTTP 408/500/502/503/504 responses get at most one retry with a 1-second backoff. HTTP 429 is not retried: the benchmark circuit-breaker stops the remaining requests to avoid consuming more free-tier quota. The report records the triggering model/case, sanitized provider error code, parsed `Retry-After`, and candidates skipped by the circuit-breaker. The key and raw provider error body are never written to the report.
 
-Scores combine explicit static checks with independent execution results. Provider errors and unavailable endpoints are availability failures, not zero-quality model scores. This is a small reproducible screening suite, not a universal coding benchmark; review the generated output and repeated runs before changing production routing. Free-model availability and aliases can change.
+Report version 3 separates availability from quality: candidates have an `availability_status`, transport failures increment `availability_failures` rather than `failed_cases`, and candidates that were never queried retain a null score. A run stopped by HTTP 429 is marked `inconclusive_provider_rate_limited`; it is not treated as a zero-quality result. Scores combine explicit static checks with independent execution results. This is a small reproducible screening suite, not a universal coding benchmark; review the generated output and repeated runs before changing production routing. Free-model availability and aliases can change.
 
 ## Nexus-99 capability benchmark
 
