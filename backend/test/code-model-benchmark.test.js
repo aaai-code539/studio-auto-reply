@@ -204,8 +204,7 @@ test("runBenchmark retries transient provider failures with a bounded backoff", 
     models: ["candidate/one:free"],
     cases: [{
       id: "case-one",
-      evaluatorId: "unknown",
-      checks: [["contains recovered output", /recovered response/]],
+      evaluatorId: "coding-implementation",
       prompt: "one"
     }],
     apiKey: "test-secret",
@@ -216,7 +215,7 @@ test("runBenchmark retries transient provider failures with a bounded backoff", 
       calls += 1;
       if (calls === 1) return new Response("temporary outage", { status: 503 });
       return new Response(JSON.stringify({
-        choices: [{ message: { content: "recovered response" }, finish_reason: "stop" }]
+        choices: [{ message: { content: "The implementation never mutates the input array.\nHere is the implementation:\nfunction groupByStable(items, keySelector) {\n  if (!Array.isArray(items) || typeof keySelector !== 'function') throw new TypeError('invalid');\n  const groups = new Map();\n  const prototypeLikeKey = '__proto__';\n  return groups;\n}\nTests use node:test." }, finish_reason: "stop" }]
       }), { status: 200 });
     }
   });
