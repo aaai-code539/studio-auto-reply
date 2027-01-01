@@ -95,7 +95,7 @@ function evaluateProbability(content) {
   ];
 }
 
-function evaluateCoding(content) {
+function evaluateGroupByStable(content) {
   const code = extractCodeBlocks(content).join("\n");
   const usesSafeGroupingStructure =
     /\bnew\s+Map\s*\(/.test(code) ||
@@ -104,15 +104,28 @@ function evaluateCoding(content) {
     /변경하지|수정하지|불변|never\s+(?:writes?|mutates?)|does\s+not\s+mutate|only\s+reads?/i.test(content);
   return [
     { name: "안전한 그룹 자료구조", passed: usesSafeGroupingStructure },
-    {
-      name: "입력 검증",
-      passed: /Array\.isArray/.test(code) && /TypeError/.test(code)
-    },
+    { name: "입력 검증", passed: /Array\.isArray/.test(code) && /TypeError/.test(code) },
     { name: "프로토타입 키 처리", passed: code.includes("__proto__") },
     { name: "실행 가능한 테스트 형태", passed: /node:test|node\s+--test/.test(content) },
     { name: "함수 구현", passed: /groupByStable\s*\(/.test(code) },
     { name: "입력 불변성 설명", passed: explainsInputImmutability }
   ];
+}
+
+function evaluateBoundedConfigParser(content) {
+  const code = extractCodeBlocks(content).join("\n");
+  return [
+    { name: "파서 함수 구현", passed: /parseBoundedInteger\s*\(/.test(code) },
+    { name: "문자열 입력만 허용", passed: /typeof\s+raw\s*!==?\s*["']string["']/.test(code) },
+    { name: "10진수 문법 선검증", passed: /\\\\d|\\d/.test(code) && /test\s*\(/.test(code) },
+    { name: "안전한 정수 검증", passed: /Number\.isSafeInteger/.test(code) },
+    { name: "범위와 fallback 검증", passed: /min\s*>\s*max/.test(code) && /fallback/.test(code) },
+    { name: "실행 가능한 테스트 형태", passed: /node:test|node\s+--test/.test(content) }
+  ];
+}
+
+function evaluateCoding(content) {
+  return evaluateGroupByStable(content);
 }
 
 function evaluateConcurrency(content) {
@@ -178,6 +191,17 @@ function evaluateMessengerBot(content) {
 }
 
 function evaluateSemanticChecks(testCase, content) {
+  switch (testCase.caseId) {
+    case "group-by-stable":
+      return evaluateGroupByStable(content);
+    case "async-single-flight":
+      return evaluateConcurrency(content);
+    case "bounded-config-parser":
+      return evaluateBoundedConfigParser(content);
+    default:
+      break;
+  }
+
   switch (testCase.id) {
     case "formal-logic":
       return evaluateFormalLogic(content);
@@ -190,7 +214,7 @@ function evaluateSemanticChecks(testCase, content) {
     case "messengerbot-rhino-es5":
       return evaluateMessengerBot(content);
     default:
-      return testCase.checks.map(([name, pattern]) => ({
+      return (testCase.checks || []).map(([name, pattern]) => ({
         name,
         passed: pattern.test(normalizeText(content))
       }));
