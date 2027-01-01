@@ -59,7 +59,7 @@ const CASES = Object.freeze([
   Object.freeze({
     id: "bounded-config-parser",
     checks: [
-      ["strict decimal parsing", /parseBoundedInteger\\s*\\(/],
+      ["strict decimal parsing", /parseBoundedInteger\s*\(/],
       ["safe integer validation", /Number\\.isSafeInteger/],
       ["explicit bounds", /min|max|범위/i]
     ],
@@ -70,7 +70,7 @@ const CASES = Object.freeze([
       "Return fallback when raw is invalid or outside [min, max]. Return the parsed integer otherwise.",
       "Do not use parseInt without a complete lexical check. Do not coerce arbitrary objects. Export the function with module.exports.",
       "Return implementation and node:test tests in separate JavaScript code fences. Cover empty strings, whitespace, 0, leading zeros, 0x10, +3, -1, 1.5, 1e2, unsafe integers, boundaries, fallback, and invalid configuration arguments."
-    ].join("\\n")
+    ].join("\n")
   }),
   Object.freeze({
     id: "rhino-es5-compatibility",
@@ -144,7 +144,7 @@ const BOUNDED_CONFIG_HIDDEN_TEST = [
   '  assert.throws(() => parseBoundedInteger("3", 11, 0, 10), RangeError);',
   '  assert.throws(() => parseBoundedInteger("3", 7, 0, Number.MAX_SAFE_INTEGER + 1), TypeError);',
   '});'
-].join("\\n");
+].join("\n");
 
 const SINGLE_FLIGHT_HIDDEN_TEST = [
   '"use strict";',
