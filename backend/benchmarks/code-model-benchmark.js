@@ -314,6 +314,7 @@ async function executeGeneratedCode(caseId, content) {
       fs.writeFile(path.join(directory, "implementation.js"), blocks[0], { mode: 0o644 }),
       fs.writeFile(path.join(directory, "benchmark.test.js"), hiddenTest, { mode: 0o644 })
     ]);
+    await fs.chmod(directory, 0o755);
 
     const args = [
       "run", "--rm", "--pull=never", "--name", containerName,
