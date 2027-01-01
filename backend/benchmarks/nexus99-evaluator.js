@@ -40,8 +40,9 @@ function evaluateFormalLogic(content) {
     text.includes("모든b는c가아니다");
 
   const rejectsUniversalConclusion =
-    /모든d.{0,45}(?:결론할수없|추론할수없|말할수없|아니라고할수없)/.test(text) ||
+    /모든d.{0,60}(?:결론할수없|추론할수없|말할수없|보장할수없|도출할수없|따르지않|성립하지않)/.test(text) ||
     text.includes("다른d는c일수있") ||
+    text.includes("일부d는c일수있") ||
     text.includes("d이면서c인개체");
 
   const suppliesCountermodel =
@@ -51,6 +52,7 @@ function evaluateFormalLogic(content) {
     /¬c\\(a\\)/.test(text) &&
     /d\\(b\\)/.test(text) &&
     /c\\(b\\)/.test(text) &&
+    /¬a\\(b\\)/.test(text) &&
     /¬b\\(b\\)/.test(text);
 
   return [
