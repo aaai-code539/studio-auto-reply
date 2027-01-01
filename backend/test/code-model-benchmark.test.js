@@ -121,7 +121,6 @@ test("runBenchmark scores each candidate with the same cases", async () => {
     apiKey: "test-secret",
     intervalMs: 0,
     executeGeneratedCodeImpl: async () => ({ status: "passed", exitCode: 0, stdout: "4 tests passed", stderr: "" }),
-    executeGeneratedCodeImpl: async () => ({ status: "failed", exitCode: 1, stdout: "", stderr: "AssertionError" }),
     fetchImpl: async (_url, options) => {
       calls += 1;
       assert.equal(JSON.parse(options.body).messages[0].content, caseDefinition.prompt);
