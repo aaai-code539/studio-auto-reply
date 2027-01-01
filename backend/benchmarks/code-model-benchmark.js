@@ -588,6 +588,7 @@ if (require.main === module) {
 }
 
 module.exports = {
+  QUALITY_TARGET,
   DEFAULT_MODELS,
   CASES,
   parseModelList,
