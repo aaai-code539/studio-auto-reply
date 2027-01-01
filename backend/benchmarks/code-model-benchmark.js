@@ -60,7 +60,7 @@ const CASES = Object.freeze([
     id: "bounded-config-parser",
     checks: [
       ["strict decimal parsing", /parseBoundedInteger\s*\(/],
-      ["safe integer validation", /Number\\.isSafeInteger/],
+      ["safe integer validation", /Number\.isSafeInteger/],
       ["explicit bounds", /min|max|범위/i]
     ],
     prompt: [
