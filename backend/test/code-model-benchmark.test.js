@@ -227,6 +227,71 @@ test("runBenchmark retries transient provider failures with a bounded backoff", 
   assert.equal(report.leaderboard[0].availability_status, "available");
 });
 
+test("runBenchmark skips an unavailable model and continues with the next candidate", async () => {
+  const calls = [];
+  const waits = [];
+  const models = ["candidate/unavailable:free", "candidate/fallback:free"];
+  const cases = [
+    { id: "case-one", evaluatorId: "coding-implementation", prompt: "one" },
+    { id: "case-two", evaluatorId: "coding-implementation", prompt: "two" }
+  ];
+  const answer = [
+    "The implementation never mutates the input array.",
+    "```js",
+    "function groupByStable(items, keySelector) {",
+    "  if (!Array.isArray(items) || typeof keySelector !== 'function') throw new TypeError('invalid');",
+    "  const groups = new Map();",
+    "  const prototypeLikeKey = '__proto__';",
+    "  return groups;",
+    "}",
+    "```",
+    "Tests use node:test."
+  ].join("\n");
+
+  const report = await runBenchmark({
+    models,
+    cases,
+    apiKey: "test-secret",
+    intervalMs: 0,
+    retryDelayMs: 5,
+    wait: async (milliseconds) => waits.push(milliseconds),
+    fetchImpl: async (_url, options) => {
+      const body = JSON.parse(options.body);
+      calls.push({ model: body.model, prompt: body.messages[0].content });
+      if (body.model === models[0]) {
+        return new Response("temporary provider outage", { status: 503 });
+      }
+      return new Response(JSON.stringify({
+        choices: [{ message: { content: answer }, finish_reason: "stop" }]
+      }), { status: 200 });
+    }
+  });
+
+  assert.deepEqual(calls, [
+    { model: models[0], prompt: "one" },
+    { model: models[0], prompt: "one" },
+    { model: models[1], prompt: "one" },
+    { model: models[1], prompt: "two" }
+  ]);
+  assert.deepEqual(waits, [5]);
+  assert.equal(report.status, "partial");
+  assert.equal(report.results.length, 3);
+  assert.equal(report.results[0].request_attempts, 2);
+  assert.equal(report.results[0].error.status_code, 503);
+  assert.equal(report.results[0].error.retryable, true);
+
+  const unavailable = report.leaderboard.find((entry) => entry.model === models[0]);
+  const fallback = report.leaderboard.find((entry) => entry.model === models[1]);
+  assert.equal(unavailable.availability_status, "unavailable");
+  assert.equal(unavailable.availability_failures, 1);
+  assert.equal(unavailable.skipped_cases, 1);
+  assert.equal(unavailable.score_percent, null);
+  assert.equal(fallback.availability_status, "available");
+  assert.equal(fallback.completed_cases, 2);
+  assert.equal(fallback.skipped_cases, 0);
+  assert.equal(fallback.score_percent, 100);
+});
+
 test("runBenchmark stops safely after HTTP 429 and separates availability from quality", async () => {
   let calls = 0;
   const waits = [];
@@ -253,6 +318,7 @@ test("runBenchmark stops safely after HTTP 429 and separates availability from q
   assert.equal(report.status, "inconclusive_provider_rate_limited");
   assert.equal(report.rate_limited, true);
   assert.equal(report.results.length, 1);
+  assert.equal(report.results[0].request_attempts, 1);
   assert.equal(report.results[0].error.category, "provider_rate_limited");
   assert.equal(report.results[0].error.retryable, false);
   assert.equal(report.results[0].error.retry_after_ms, 7000);
