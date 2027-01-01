@@ -4,8 +4,9 @@ function normalizeText(value) {
   return String(value ?? "")
     .normalize("NFKC")
     .replace(/\\([%])/g, "$1")
-    .replace(/[\u200B-\u200D\uFEFF]/g, "")
-    .replace(/\u00A0/g, " ")
+    .replace(/\\(?:d?frac)\s*\{([^{}]+)\}\s*\{([^{}]+)\}/g, "$1/$2")
+    .replace(/[\\u200B-\\u200D\\uFEFF]/g, "")
+    .replace(/\\u00A0/g, " ")
     .replace(/[ \t\r\n]+/g, " ")
     .trim();
 }
@@ -45,15 +46,17 @@ function evaluateFormalLogic(content) {
     text.includes("일부d는c일수있") ||
     text.includes("d이면서c인개체");
 
-  const suppliesCountermodel =
+  const hasPositiveWitness =
     /d\(a\)/.test(text) &&
     /a\(a\)/.test(text) &&
     /b\(a\)/.test(text) &&
-    /¬c\(a\)/.test(text) &&
+    /¬c\(a\)/.test(text);
+  const hasCounterexample =
     /d\(b\)/.test(text) &&
     /c\(b\)/.test(text) &&
-    /¬a\(b\)/.test(text) &&
-    /¬b\(b\)/.test(text);
+    (/¬a\(b\)/.test(text) || /a\(b\)=f(?:alse)?/.test(text)) &&
+    (/¬b\(b\)/.test(text) || /b\(b\)=f(?:alse)?/.test(text));
+  const suppliesCountermodel = hasPositiveWitness && hasCounterexample;
 
   return [
     { name: "존재 결론 보존", passed: hasExistentialConclusion },
@@ -94,8 +97,13 @@ function evaluateProbability(content) {
 
 function evaluateCoding(content) {
   const code = extractCodeBlocks(content).join("\n");
+  const usesSafeGroupingStructure =
+    /\bnew\s+Map\s*\(/.test(code) ||
+    /Object\.create\(null\)/.test(code);
+  const explainsInputImmutability =
+    /변경하지|수정하지|불변|never\s+(?:writes?|mutates?)|does\s+not\s+mutate|only\s+reads?/i.test(content);
   return [
-    { name: "Map 자료구조", passed: /\bnew\s+Map\s*\(/.test(code) },
+    { name: "안전한 그룹 자료구조", passed: usesSafeGroupingStructure },
     {
       name: "입력 검증",
       passed: /Array\.isArray/.test(code) && /TypeError/.test(code)
@@ -103,7 +111,7 @@ function evaluateCoding(content) {
     { name: "프로토타입 키 처리", passed: code.includes("__proto__") },
     { name: "실행 가능한 테스트 형태", passed: /node:test|node\s+--test/.test(content) },
     { name: "함수 구현", passed: /groupByStable\s*\(/.test(code) },
-    { name: "입력 불변성 설명", passed: /변경하지|수정하지|불변/.test(content) }
+    { name: "입력 불변성 설명", passed: explainsInputImmutability }
   ];
 }
 
