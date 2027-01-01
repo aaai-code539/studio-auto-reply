@@ -322,23 +322,50 @@ test("agent executes workspace tests using the complete virtual file set", async
   assert.equal(result.agent.toolCalls[0].result.exitCode, 0);
 });
 
-test("workspace execution rejects missing entrypoints", async () => {
+test("agent corrects a missing workspace execution entrypoint", async () => {
   const workspace = require("../src/workspace").createWorkspace({ "src/index.js": "console.log(1)" });
-  await assert.rejects(
-    runAgent({
-      workspace,
-      executeCode: async () => { throw new Error("must not run"); },
-      messages: [{ role: "user", content: "Run tests." }],
-      complete: async () => ({
-        content: JSON.stringify({
-          tool: "workspace_execute",
-          input: { entrypoint: "test/missing.test.js", mode: "test" }
-        }),
-        usage: null
-      })
-    }),
-    /entrypoint was not found/
-  );
+  let calls = 0;
+  const result = await runAgent({
+    workspace,
+    requiredTools: ["workspace_execute"],
+    executeCode: async (input) => {
+      assert.equal(input.entrypoint, "src/index.js");
+      assert.equal(input.mode, "script");
+      return { stdout: "1\\n", stderr: "", exitCode: 0, timedOut: false, durationMs: 5 };
+    },
+    messages: [{ role: "user", content: "Run the workspace." }],
+    complete: async (messages) => {
+      calls += 1;
+      if (calls === 1) {
+        return {
+          content: JSON.stringify({
+            tool: "workspace_execute",
+            input: { entrypoint: "test/missing.test.js", mode: "test" }
+          }),
+          usage: null
+        };
+      }
+      if (calls === 2) {
+        assert.match(messages.at(-1).content, /entrypoint was not found/);
+        return {
+          content: JSON.stringify({
+            tool: "workspace_execute",
+            input: { entrypoint: "src/index.js", mode: "script" }
+          }),
+          usage: null
+        };
+      }
+      return { content: JSON.stringify({ final: "Workspace ran." }), usage: null };
+    }
+  });
+
+  assert.equal(result.content, "Workspace ran.");
+  assert.equal(result.agent.toolCalls.length, 2);
+  assert.deepEqual(result.agent.toolCalls[0].error, {
+    statusCode: 404,
+    message: "Workspace execution entrypoint was not found."
+  });
+  assert.equal(result.agent.toolCalls[1].result.exitCode, 0);
 });
 
 
