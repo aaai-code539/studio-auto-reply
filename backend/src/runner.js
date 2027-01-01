@@ -159,7 +159,7 @@ function createCodeRunner({
   return async function executeCode(input) {
     validateExecutionInput(input);
     if (!queue || typeof queue.submit !== "function") {
-      throw createRunnerError("No code execution worker is configured.", 503);
+      throw createRunnerError("Code execution worker is not configured.", 503);
     }
     const result = await queue.submit(input);
     return validateExecutionResult(result);
