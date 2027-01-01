@@ -58,6 +58,45 @@ test("probability evaluator accepts escaped percent, both orders, no replacement
   assert.equal(invalidChecks.find((item) => item.name === "두 추출 순서 분리").passed, false);
 });
 
+test("formal logic accepts false truth-table values as explicit negation", () => {
+  const answer = [
+    "∃x(D(x) ∧ ¬C(x)); A(x) → B(x); B(x) → ¬C(x).",
+    "모든 D가 C가 아니라고 결론할 수 없다.",
+    "D(a), A(a), B(a), ¬C(a), D(b), C(b), A(b)=F, B(b)=F."
+  ].join("\n");
+  assert.equal(allPass(evaluateSemanticChecks({ id: "formal-logic" }, answer)), true);
+});
+
+test("probability evaluator normalizes LaTeX fractions", () => {
+  const answer = [
+    "P(RB)=\\frac{2}{5}\\times\\frac{3}{4}=\\frac{3}{10}",
+    "P(BR)=\\frac{3}{5}\\times\\frac{2}{4}=\\frac{3}{10}",
+    "합계=\\frac{3}{5}=60%. 다시 넣지 않으므로 분모는 4다.",
+    "조합 검산: \\frac{6}{10}=\\frac{3}{5}."
+  ].join("\n");
+  assert.equal(allPass(evaluateSemanticChecks({ id: "quantitative-probability" }, answer)), true);
+});
+
+test("coding evaluator accepts null-prototype objects and explicit read-only explanation", () => {
+  const fence = String.fromCharCode(96, 96, 96);
+  const answer = [
+    "The algorithm only reads from items; it never writes to it.",
+    fence + "js",
+    "function groupByStable(items, keySelector) {",
+    "  if (!Array.isArray(items) || typeof keySelector !== 'function') throw new TypeError('invalid');",
+    "  const result = Object.create(null);",
+    "  const key = String(keySelector(items[0]));",
+    "  if (!Object.prototype.hasOwnProperty.call(result, key)) result[key] = [];",
+    "  result[key].push(items[0]);",
+    "  return result;",
+    "}",
+    "const key = '__proto__';",
+    fence,
+    "node --test groupByStable.test.js"
+  ].join("\n");
+  assert.equal(allPass(evaluateSemanticChecks({ id: "coding-implementation" }, answer)), true);
+});
+
 test("MessengerBot evaluator distinguishes ES5 from forbidden syntax and requires API caveat", () => {
   const valid = [
     "아래 예시의 이벤트 등록·전송 메서드는 실제 API 문서로 확인되지 않은 가정이다.",
