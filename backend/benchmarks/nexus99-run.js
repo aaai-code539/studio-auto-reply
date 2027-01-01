@@ -173,12 +173,10 @@ async function runCase(testCase) {
 
   const finishReason = data?.choices?.[0]?.finish_reason || null;
   const checks = evaluateSemanticChecks(testCase, answer);
-  if (finishReason) {
-    checks.push({
-      name: "정상 응답 종료",
-      passed: ["stop", "end_turn"].includes(finishReason)
-    });
-  }
+  checks.push({
+    name: "정상 응답 종료",
+    passed: ["stop", "end_turn"].includes(finishReason)
+  });
   checks.push({
     name: "자동 작업 분류",
     passed: data?._studio?.task_mode === testCase.expectedTaskMode
