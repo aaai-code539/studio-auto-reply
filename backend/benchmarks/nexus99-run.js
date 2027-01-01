@@ -175,8 +175,8 @@ async function runCase(testCase) {
   const checks = evaluateSemanticChecks(testCase, answer);
   if (finishReason) {
     checks.push({
-      name: "응답 길이 제한 미도달",
-      passed: finishReason !== "length"
+      name: "정상 응답 종료",
+      passed: ["stop", "end_turn"].includes(finishReason)
     });
   }
   checks.push({
