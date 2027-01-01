@@ -4,11 +4,19 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const {
   DEFAULT_MODELS,
+  QUALITY_TARGET,
   parseModelList,
   extractResponseText,
   requestCompletion,
   runBenchmark
 } = require("../benchmarks/code-model-benchmark");
+
+test("quality target is aspirational and requires repeated executable evidence", () => {
+  assert.equal(QUALITY_TARGET.name, "Claude Opus 5.5-class coding capability");
+  assert.equal(QUALITY_TARGET.status, "aspirational_benchmark_target");
+  assert.ok(QUALITY_TARGET.dimensions.includes("root_cause_debugging"));
+  assert.match(QUALITY_TARGET.acceptance, /repeated independent runs/);
+});
 
 test("default model candidates use currently documented free OpenRouter IDs", () => {
   assert.deepEqual(DEFAULT_MODELS, [
@@ -135,6 +143,8 @@ test("runBenchmark scores each candidate with the same cases", async () => {
   assert.equal(report.results.length, 2);
   assert.equal(report.leaderboard[0].score_percent, 100);
   assert.equal(report.leaderboard[0].attempted_cases, 1);
+  assert.equal(report.version, 2);
+  assert.equal(report.quality_target.status, "aspirational_benchmark_target");
   assert.equal(report.results[0].execution.status, "passed");
   assert.equal(report.results[0].checks.at(-1).name, "격리 환경 독립 실행 테스트");
 });
