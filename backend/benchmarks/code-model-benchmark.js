@@ -478,65 +478,29 @@ async function requestCompletionWithRetry({
 }
 
 function buildLeaderboard(models, results, caseCount = 0) {
-  const rateLimitResult = results.find((result) =>
-    result.error?.category === "provider_rate_limited");
-  const rateLimitedModelIndex = rateLimitResult
-    ? models.indexOf(rateLimitResult.model)
-    : -1;
-
   return models.map((model) => {
     const modelResults = results.filter((result) => result.model === model);
     const successful = modelResults.filter((result) => Array.isArray(result.checks));
     const availabilityFailures = modelResults.filter((result) => result.error).length;
-    const failedQualityCases = successful.filter((result) =>
-      result.checks.some((check) => !check.passed)).length;
-    const skippedAfterRateLimit = modelResults.length === 0 &&
-      rateLimitedModelIndex >= 0 && models.indexOf(model) > rateLimitedModelIndex;
-    const isRateLimited = modelResults.some((result) =>
-      result.error?.category === "provider_rate_limited");
-    const availabilityStatus = skippedAfterRateLimit
-      ? "skipped_after_rate_limit"
-      : isRateLimited
-        ? "rate_limited"
-        : successful.length > 0 && availabilityFailures > 0
-          ? "degraded"
-          : successful.length > 0
-            ? "available"
-            : modelResults.length > 0
-              ? "unavailable"
-              : "not_attempted";
-    const passedChecks = successful.reduce(
-      (sum, result) => sum + result.checks.filter((check) => check.passed).length,
-      0
-    );
-    const totalChecks = successful.reduce(
-      (sum, result) => sum + result.checks.length,
-      0
-    );
-
+    const failedQualityCases = successful.filter((result) => result.checks.some((check) => !check.passed)).length;
+    const isRateLimited = modelResults.some((result) => result.error?.category === "provider_rate_limited");
+    const availabilityStatus = isRateLimited ? "rate_limited"
+      : successful.length > 0 && availabilityFailures > 0 ? "degraded"
+      : successful.length > 0 ? "available" : modelResults.length > 0 ? "unavailable" : "not_attempted";
+    const passedChecks = successful.reduce((sum, result) => sum + result.checks.filter((check) => check.passed).length, 0);
+    const totalChecks = successful.reduce((sum, result) => sum + result.checks.length, 0);
     return {
-      model,
-      availability_status: availabilityStatus,
-      availability_failures: availabilityFailures,
-      attempted_cases: modelResults.length,
-      skipped_cases: Math.max(0, caseCount - modelResults.length),
-      completed_cases: successful.length,
-      failed_cases: failedQualityCases,
-      passed_checks: passedChecks,
-      total_checks: totalChecks,
-      score_percent: totalChecks === 0
-        ? null
-        : Math.round((passedChecks / totalChecks) * 1000) / 10
+      model, availability_status: availabilityStatus, availability_failures: availabilityFailures,
+      attempted_cases: modelResults.length, skipped_cases: Math.max(0, caseCount - modelResults.length),
+      completed_cases: successful.length, failed_cases: failedQualityCases,
+      passed_checks: passedChecks, total_checks: totalChecks,
+      score_percent: totalChecks === 0 ? null : Math.round((passedChecks / totalChecks) * 1000) / 10
     };
   }).sort((left, right) => {
     if (left.score_percent === null && right.score_percent !== null) return 1;
     if (right.score_percent === null && left.score_percent !== null) return -1;
-    if (left.score_percent !== right.score_percent) {
-      return (right.score_percent || 0) - (left.score_percent || 0);
-    }
-    if (left.completed_cases !== right.completed_cases) {
-      return right.completed_cases - left.completed_cases;
-    }
+    if (left.score_percent !== right.score_percent) return (right.score_percent || 0) - (left.score_percent || 0);
+    if (left.completed_cases !== right.completed_cases) return right.completed_cases - left.completed_cases;
     return left.model.localeCompare(right.model);
   });
 }
@@ -574,12 +538,12 @@ async function runBenchmark({
   }
 
   const results = [];
-  let rateLimitResult = null;
+  const rateLimitResults = [];
 
   for (const model of models) {
     let modelUnavailable = false;
     for (const testCase of cases) {
-      if (rateLimitResult || modelUnavailable) break;
+      if (modelUnavailable) break;
       if (results.length > 0 && intervalMs > 0) {
         await wait(intervalMs);
       }
@@ -657,7 +621,10 @@ async function runBenchmark({
           }
         });
         if (error.statusCode === 429 || error.category === "provider_rate_limited") {
-          rateLimitResult = { model, case_id: testCase.id, error };
+          rateLimitResults.push({ model, case_id: testCase.id, error });
+          modelUnavailable = true;
+          const cooldownMs = Number.isSafeInteger(error.retryAfterMs) ? Math.min(error.retryAfterMs, 30000) : 0;
+          if (cooldownMs > 0 && models.indexOf(model) < models.length - 1) await wait(cooldownMs);
         } else {
           modelUnavailable = true;
         }
@@ -667,16 +634,10 @@ async function runBenchmark({
 
   const completedCases = results.filter((result) => Array.isArray(result.checks)).length;
   const expectedCases = models.length * cases.length;
-  const status = rateLimitResult
-    ? "inconclusive_provider_rate_limited"
-    : completedCases === expectedCases
-      ? "completed"
-      : completedCases > 0
-        ? "partial"
-        : "inconclusive_provider_unavailable";
-  const rateLimitedModelIndex = rateLimitResult
-    ? models.indexOf(rateLimitResult.model)
-    : -1;
+  const status = rateLimitResults.length > 0
+    ? completedCases > 0 ? "partial_provider_rate_limited" : "inconclusive_provider_rate_limited"
+    : completedCases === expectedCases ? "completed"
+      : completedCases > 0 ? "partial" : "inconclusive_provider_unavailable";
 
   return {
     benchmark: "STUDIO Code-X candidate screening",
@@ -687,19 +648,17 @@ async function runBenchmark({
     models,
     cases: cases.map((testCase) => testCase.id),
     availability: {
-      status: rateLimitResult ? "rate_limited" : results.some((result) => result.error) ? "degraded" : "available",
-      circuit_breaker: rateLimitResult ? "stopped_after_first_429" : "inactive",
-      triggered_by: rateLimitResult ? {
-        model: rateLimitResult.model,
-        case_id: rateLimitResult.case_id,
-        retry_after_ms: Number.isSafeInteger(rateLimitResult.error.retryAfterMs)
-          ? rateLimitResult.error.retryAfterMs
-          : null,
-        provider_error_code: rateLimitResult.error.providerErrorCode ?? null
-      } : null,
-      skipped_models: rateLimitResult ? models.slice(rateLimitedModelIndex + 1) : []
+      status: rateLimitResults.length > 0 ? completedCases > 0 ? "degraded" : "rate_limited"
+        : results.some((result) => result.error) ? "degraded" : "available",
+      circuit_breaker: rateLimitResults.length > 0 ? "per_model_rate_limit" : "inactive",
+      rate_limited_models: rateLimitResults.map((entry) => ({
+        model: entry.model, case_id: entry.case_id,
+        retry_after_ms: Number.isSafeInteger(entry.error.retryAfterMs) ? entry.error.retryAfterMs : null,
+        provider_error_code: entry.error.providerErrorCode ?? null
+      })),
+      skipped_models: []
     },
-    rate_limited: Boolean(rateLimitResult),
+    rate_limited: rateLimitResults.length > 0,
     leaderboard: buildLeaderboard(models, results, cases.length),
     results,
     limitations: [
