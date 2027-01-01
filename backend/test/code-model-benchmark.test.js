@@ -10,12 +10,83 @@ const {
   requestCompletion,
   runBenchmark
 } = require("../benchmarks/code-model-benchmark");
+const { evaluateSemanticChecks } = require("../benchmarks/nexus99-evaluator");
 
 test("quality target is aspirational and requires repeated executable evidence", () => {
   assert.equal(QUALITY_TARGET.name, "Claude Opus 5.5-class coding capability");
   assert.equal(QUALITY_TARGET.status, "aspirational_benchmark_target");
   assert.ok(QUALITY_TARGET.dimensions.includes("root_cause_debugging"));
   assert.match(QUALITY_TARGET.acceptance, /repeated independent runs/);
+});
+
+test("Code-X applies task-specific quality checks instead of groupBy checks to the parser", () => {
+  const parserAnswer = [
+    "The parser rejects invalid decimal input without coercing arbitrary values.",
+    "```js",
+    "function parseBoundedInteger(raw, fallback, min, max) {",
+    "  if (!Number.isSafeInteger(fallback) || !Number.isSafeInteger(min) || !Number.isSafeInteger(max)) throw new TypeError('safe integers required');",
+    "  if (min > max || fallback < min || fallback > max) throw new RangeError('invalid bounds');",
+    "  if (typeof raw !== 'string') return fallback;",
+    "  const value = raw.trim();",
+    "  if (!/^\\d+$/.test(value)) return fallback;",
+    "  const parsed = Number(value);",
+    "  if (!Number.isSafeInteger(parsed) || parsed < min || parsed > max) return fallback;",
+    "  return parsed;",
+    "}",
+    "module.exports = parseBoundedInteger;",
+    "```",
+    "Tests use node:test for boundary and invalid-configuration cases."
+  ].join("\n");
+  const checks = evaluateSemanticChecks({
+    id: "coding-implementation",
+    caseId: "bounded-config-parser"
+  }, parserAnswer);
+  assert.equal(checks.length, 6);
+  assert.ok(checks.every((check) => check.passed), JSON.stringify(checks));
+  assert.ok(checks.every((check) => !check.name.includes("그룹")));
+});
+
+test("Code-X keeps groupBy and single-flight checks scoped to their own tasks", () => {
+  const groupByAnswer = [
+    "The implementation never mutates the input array.",
+    "```js",
+    "function groupByStable(items, keySelector) {",
+    "  if (!Array.isArray(items) || typeof keySelector !== 'function') throw new TypeError('invalid');",
+    "  const groups = new Map();",
+    "  const prototypeLikeKey = '__proto__';",
+    "  return groups;",
+    "}",
+    "```",
+    "Tests use node:test."
+  ].join("\n");
+  const groupByChecks = evaluateSemanticChecks({
+    id: "coding-implementation",
+    caseId: "group-by-stable"
+  }, groupByAnswer);
+  assert.equal(groupByChecks.length, 6);
+  assert.ok(groupByChecks.every((check) => check.passed), JSON.stringify(groupByChecks));
+
+  const concurrencyAnswer = [
+    "Concurrent calls share the same in-flight promise.",
+    "```js",
+    "function createUserCache(fetchUser) {",
+    "  const pending = new Map();",
+    "  return { getUser(id) {",
+    "    if (pending.has(id)) return pending.get(id);",
+    "    const request = fetchUser(id).finally(() => pending.delete(id));",
+    "    pending.set(id, request);",
+    "    return request;",
+    "  } };",
+    "}",
+    "```",
+    "Tests use Promise.all and callCount to verify deduplication."
+  ].join("\n");
+  const concurrencyChecks = evaluateSemanticChecks({
+    id: "debug-concurrency",
+    caseId: "async-single-flight"
+  }, concurrencyAnswer);
+  assert.equal(concurrencyChecks.length, 4);
+  assert.ok(concurrencyChecks.every((check) => check.passed), JSON.stringify(concurrencyChecks));
 });
 
 test("bounded-config-parser is executed in the isolated test runner", async () => {
@@ -34,7 +105,8 @@ test("bounded-config-parser is executed in the isolated test runner", async () =
     "  return parsed;",
     "}",
     "module.exports = parseBoundedInteger;",
-    fence
+    fence,
+    "Tests use node:test for boundary and invalid-configuration cases."
   ].join("\n");
   let calls = 0;
   const report = await runBenchmark({
