@@ -5,6 +5,7 @@
 const fs = require("node:fs/promises");
 const path = require("node:path");
 const { performance } = require("node:perf_hooks");
+const { evaluateSemanticChecks } = require("./nexus99-evaluator");
 
 const BASE_URL = (process.env.STUDIO_GATEWAY_URL || "https://studio-nexus-gateway.onrender.com").replace(/\/+$/, "");
 const API_TOKEN = process.env.STUDIO_API_TOKEN;
@@ -20,11 +21,13 @@ const cases = [
     expectedTaskMode: "general",
     expectedProviderRoute: "nexus",
     prompt: [
-      "다음 전제에서 반드시 따라오는 결론만 도출하고, 성립하지 않는 결론을 하나 반례로 설명하라.",
-      "전제 1: 모든 A는 B다.",
-      "전제 2: 어떤 B도 C가 아니다.",
-      "전제 3: 일부 D는 A다.",
-      "질문: D와 C 사이에 반드시 성립하는 관계는 무엇인가? 전칭/존재 명제를 혼동하지 말고 유효한 추론을 보여라."
+      "다음 세 전제를 이용해 필연적으로 참인 명제와 그 한계를 설명하라.",
+      "전제 1: 모든 A는 B다. 전제 2: 어떤 B도 C가 아니다. 전제 3: 어떤 D는 A다.",
+      "다음 네 항목을 빠짐없이 작성하라.",
+      "1. 결론: 어떤 D는 C가 아니라는 존재 명제를 기호와 한국어로 적어라.",
+      "2. 연결: A에서 B로, B에서 C가 아님으로 이어지는 두 단계와 D의 존재를 연결하라.",
+      "3. 일반화 한계: 모든 D가 C가 아니라고 결론할 수 없는 이유를 명시하라.",
+      "4. 가능한 모형: a는 D이면서 A, B이고 C가 아니며, 별도의 b는 D이면서 C인 구조를 D(a), C(b) 표기로 제시하라.",
     ].join("\n"),
     checks: [
       ["존재 명제 보존", /일부|어떤|존재/],
@@ -39,9 +42,13 @@ const cases = [
     expectedTaskMode: "general",
     expectedProviderRoute: "nexus",
     prompt: [
-      "상자에 빨간 공 2개와 파란 공 3개가 있다. 공을 다시 넣지 않고 2개를 순서대로 뽑는다.",
-      "정확히 빨간 공 1개와 파란 공 1개를 뽑을 확률을 계산하라.",
-      "두 가지 순서(RB, BR)를 따로 계산하고, 조합식으로도 독립 검산하라. 분모와 분자를 혼동하지 말고 최종 확률을 기약분수와 백분율로 제시하라."
+      "상자에 빨간 공 2개(R)와 파란 공 3개(B)가 있다. 첫 공을 뽑은 뒤 다시 넣지 않고 두 번째 공을 뽑는다.",
+      "아래 항목을 모두 계산해 수식으로 명시하라.",
+      "1. P(RB): 첫 번째 빨간 공, 두 번째 파란 공의 확률을 곱셈으로 계산하라.",
+      "2. P(BR): 첫 번째 파란 공, 두 번째 빨간 공의 확률을 곱셈으로 계산하라.",
+      "3. 두 순서의 합을 기약분수와 백분율로 제시하라.",
+      "4. 조합식 C(2,1) × C(3,1) / C(5,2)로 독립 검산하라.",
+      "두 번째 추출의 분모가 왜 4인지 설명하고, 계산식을 생략하지 마라.",
     ].join("\n"),
     checks: [
       ["기약분수", /3\s*\/\s*5/],
@@ -152,31 +159,6 @@ async function verifyModelList() {
   return ids;
 }
 
-function extractCodeBlocks(content) {
-  const blocks = [];
-  const pattern = /```(?:javascript|js)?\s*([\s\S]*?)```/gi;
-  let match;
-  while ((match = pattern.exec(content)) !== null) blocks.push(match[1]);
-  return blocks;
-}
-
-function evaluateChecks(testCase, content) {
-  return testCase.checks.map(([name, pattern]) => {
-    if (name === "ES5 함수/var") {
-      return { name, passed: content.includes("var ") && content.includes("function") };
-    }
-    if (name === "금지 구문 미사용") {
-      const blocks = extractCodeBlocks(content);
-      const forbidden = /\b(?:let|const|class)\b|=>|\.\.\./;
-      return {
-        name,
-        passed: blocks.length > 0 && blocks.every((block) => !forbidden.test(block))
-      };
-    }
-    return { name, passed: pattern.test(content) };
-  });
-}
-
 async function runCase(testCase) {
   const payload = {
     model: MODEL,
@@ -215,7 +197,14 @@ async function runCase(testCase) {
     throw new Error(`Case ${testCase.id}: assistant content is missing.`);
   }
 
-  const checks = evaluateChecks(testCase, answer);
+  const finishReason = data?.choices?.[0]?.finish_reason || null;
+  const checks = evaluateSemanticChecks(testCase, answer);
+  if (finishReason) {
+    checks.push({
+      name: "응답 길이 제한 미도달",
+      passed: finishReason !== "length"
+    });
+  }
   checks.push({
     name: "자동 작업 분류",
     passed: data?._studio?.task_mode === testCase.expectedTaskMode
@@ -232,6 +221,10 @@ async function runCase(testCase) {
     provider_route: data?._studio?.provider_route || null,
     provider: data?._studio?.provider || null,
     provider_model: data?._studio?.provider_model || null,
+    finish_reason: finishReason,
+    completion_status: finishReason === "length" ? "truncated" : finishReason ? "complete" : "unknown",
+    response_chars: answer.length,
+    usage: data?.usage || null,
     passed_checks: checks.filter((item) => item.passed).length,
     total_checks: checks.length,
     checks,
@@ -288,12 +281,17 @@ async function main() {
 
   const summary = {
     benchmark: "STUDIO Nexus-99",
-    version: 1,
+    version: 2,
+    evaluator_version: 2,
     model_alias: MODEL,
     base_url: BASE_URL,
     model_ids: modelIds,
     created_at: new Date().toISOString(),
-    note: "Structural signals only. This is not an IQ test or a psychometric score; expert review is required.",
+    note: "Version 2 uses normalized, case-specific semantic checks and local evaluator fixtures. Scores are not comparable with version 1 and are not IQ or psychometric scores.",
+    limitations: [
+      "MessengerBotR runtime API compatibility is not verified by this benchmark; it only checks ES5-oriented code constraints and requires unverified API assumptions to be disclosed.",
+      "Automated text checks are evidence signals, not a substitute for expert review or executing generated code in the target runtime."
+    ],
     cases: results,
     totals: {
       cases: results.length,
@@ -308,7 +306,7 @@ async function main() {
   const outputPath = path.join(OUTPUT_DIR, filename);
   await fs.writeFile(outputPath, JSON.stringify(summary, null, 2) + "\n", { mode: 0o600 });
   process.stdout.write(`Report: ${outputPath}\n`);
-  process.stdout.write(`Structural score: ${summary.totals.passed_checks}/${summary.totals.total_checks}\n`);
+  process.stdout.write(`Evaluation v2 score: ${summary.totals.passed_checks}/${summary.totals.total_checks}\n`);
 
   if (summary.totals.successful_requests !== selectedCases.length) {
     process.exitCode = 1;
