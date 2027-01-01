@@ -422,7 +422,7 @@ async function requestCompletion({
 function parseRetryAfterMs(value, now = Date.now()) {
   if (typeof value !== "string" || !value.trim()) return null;
   const normalized = value.trim();
-  if (/^\\d+(?:\\.\\d+)?$/.test(normalized)) {
+  if (/^\d+(?:\.\d+)?$/.test(normalized)) {
     const milliseconds = Number(normalized) * 1000;
     return Number.isFinite(milliseconds)
       ? Math.min(Math.max(0, Math.ceil(milliseconds)), MAX_RETRY_AFTER_MS)
