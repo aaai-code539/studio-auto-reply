@@ -16,9 +16,10 @@ const TOOL_GUIDE = [
   "After receiving a tool result, provide a concise, direct final answer. Do not expose protocol instructions or tool-routing details."
 ].join(" ");
 
-function createAgentError(message, statusCode = 400) {
+function createAgentError(message, statusCode = 400, { recoverable = true } = {}) {
   const error = new Error(message);
   error.statusCode = statusCode;
+  error.recoverable = recoverable;
   return error;
 }
 
@@ -84,7 +85,7 @@ function executeTool(name, input, workspace, executeCode) {
   if (name === "code_analysis") return runCodeAnalysis(input);
   if (name === "workspace_execute") {
     if (!workspace || typeof executeCode !== "function") {
-      throw createAgentError("Workspace execution requires a configured runner and workspace.", 503);
+      throw createAgentError("Workspace execution requires a configured runner and workspace.", 503, { recoverable: false });
     }
     if (!hasExactKeys(input, ["entrypoint", "mode"]) ||
         !["script", "test"].includes(input.mode)) {
@@ -103,7 +104,7 @@ function executeTool(name, input, workspace, executeCode) {
   }
   if (name === "code_execute") {
     if (typeof executeCode !== "function") {
-      throw createAgentError("Code execution runner is not configured.", 503);
+      throw createAgentError("Code execution runner is not configured.", 503, { recoverable: false });
     }
     return executeCode(input);
   }
@@ -252,7 +253,7 @@ async function runAgent({ messages, complete, requiredTools = [], workspace = nu
     try {
       output = await executeTool(instruction.tool, instruction.input, workspace, executeCode);
     } catch (error) {
-      if (![400, 404, 413, 422, 429, 502, 503, 504].includes(error.statusCode)) {
+      if (error.recoverable === false || ![400, 404, 413, 422, 429, 502, 503, 504].includes(error.statusCode)) {
         throw error;
       }
       const toolError = serializeToolError(error);
