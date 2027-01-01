@@ -2,6 +2,7 @@
 
 const test = require("node:test");
 const assert = require("node:assert/strict");
+const { resolveTaskMode } = require("../src/routing");
 const {
   normalizeText,
   evaluateSemanticChecks
@@ -96,4 +97,32 @@ test("fallback pattern checks use normalized text", () => {
   );
 
   assert.equal(allPass(checks), true);
+});
+
+test("automatic task classification matches the six-case routing contract", () => {
+  const prompts = [
+    {
+      content: "다음 세 전제를 이용해 필연적으로 참인 명제와 그 한계를 설명하라. 모든 A는 B다. 어떤 B도 C가 아니다. 어떤 D는 A다.",
+      expected: "general"
+    },
+    {
+      content: "상자에 빨간 공 2개와 파란 공 3개가 있다. P(RB)와 P(BR)를 계산하고 조합식으로 검산하라.",
+      expected: "general"
+    },
+    {
+      content: "키배 상황이다. 상대 주장을 논리적으로 반박하고 대안 가설과 증거를 제시하라.",
+      expected: "debate"
+    },
+    {
+      content: "Node.js에서 groupByStable 함수를 구현하고 TypeError 입력 검증 코드를 작성하라.",
+      expected: "coding"
+    }
+  ];
+
+  for (const prompt of prompts) {
+    assert.equal(
+      resolveTaskMode("auto", [{ role: "user", content: prompt.content }]),
+      prompt.expected
+    );
+  }
 });
