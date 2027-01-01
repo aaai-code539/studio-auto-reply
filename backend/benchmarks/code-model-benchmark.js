@@ -61,6 +61,19 @@ const CASES = Object.freeze([
     ].join("\n")
   }),
   Object.freeze({
+    id: "versioned-cache-invalidation",
+    evaluatorId: "debug-concurrency",
+    prompt: [
+      "Find and fix the stale in-flight request race in a Node.js 22 cache.",
+      "Implement createInvalidatableCache(fetchValue) returning get(key) and invalidate(key).",
+      "Concurrent get calls for one key must share one fetch. Successful current requests may populate the cache.",
+      "If invalidate(key) runs while a fetch is pending, that old request may still resolve to its original caller, but it must never repopulate the cache or clear a newer in-flight request.",
+      "Rejected requests must propagate their errors and remain retryable. Different keys must proceed independently.",
+      "Return complete implementation and node:test tests in separate JavaScript code fences.",
+      "Tests must reproduce invalidation during an in-flight request, a newer request starting before the old one settles, and an old rejection racing with a newer request. Explain the root cause and why identity checks prevent stale writes."
+    ].join("\n")
+  }),
+  Object.freeze({
     id: "bounded-config-parser",
     checks: [
       ["strict decimal parsing", /parseBoundedInteger\s*\(/],
@@ -202,6 +215,67 @@ const SINGLE_FLIGHT_HIDDEN_TEST = [
   '});'
 ].join("\n");
 
+const INVALIDATION_RACE_HIDDEN_TEST = [
+  '"use strict";',
+  'const test = require("node:test");',
+  'const assert = require("node:assert/strict");',
+  'const exported = require("./implementation");',
+  'const createInvalidatableCache = typeof exported === "function" ? exported : exported.createInvalidatableCache;',
+  'function deferred() {',
+  '  let resolve;',
+  '  let reject;',
+  '  const promise = new Promise((res, rej) => { resolve = res; reject = rej; });',
+  '  return { promise, resolve, reject };',
+  '}',
+  'test("invalidated in-flight work cannot overwrite a newer cached value", async () => {',
+  '  const gates = [deferred(), deferred()];',
+  '  let calls = 0;',
+  '  const cache = createInvalidatableCache(async () => { const index = calls++; await gates[index].promise; return "value-" + index; });',
+  '  const oldRequest = cache.get("key");',
+  '  await Promise.resolve();',
+  '  cache.invalidate("key");',
+  '  const newRequest = cache.get("key");',
+  '  await Promise.resolve();',
+  '  assert.equal(calls, 2);',
+  '  gates[0].resolve();',
+  '  assert.equal(await oldRequest, "value-0");',
+  '  gates[1].resolve();',
+  '  assert.equal(await newRequest, "value-1");',
+  '  assert.equal(await cache.get("key"), "value-1");',
+  '  assert.equal(calls, 2);',
+  '});',
+  'test("old rejection cannot clear a newer in-flight request", async () => {',
+  '  const oldGate = deferred();',
+  '  const newGate = deferred();',
+  '  let calls = 0;',
+  '  const cache = createInvalidatableCache(async () => { calls += 1; if (calls === 1) return oldGate.promise; return newGate.promise; });',
+  '  const oldRequest = cache.get("key");',
+  '  await Promise.resolve();',
+  '  cache.invalidate("key");',
+  '  const newRequest = cache.get("key");',
+  '  await Promise.resolve();',
+  '  oldGate.reject(new Error("old request failed"));',
+  '  await assert.rejects(oldRequest, /old request failed/);',
+  '  assert.equal(cache.get("key"), newRequest);',
+  '  newGate.resolve("fresh");',
+  '  assert.equal(await newRequest, "fresh");',
+  '  assert.equal(await cache.get("key"), "fresh");',
+  '  assert.equal(calls, 2);',
+  '});',
+  'test("different keys can fetch independently", async () => {',
+  '  const gates = { a: deferred(), b: deferred() };',
+  '  const started = [];',
+  '  const cache = createInvalidatableCache(async (key) => { started.push(key); await gates[key].promise; return key; });',
+  '  const a = cache.get("a");',
+  '  const b = cache.get("b");',
+  '  await Promise.resolve();',
+  '  assert.deepEqual(started.sort(), ["a", "b"]);',
+  '  gates.a.resolve();',
+  '  gates.b.resolve();',
+  '  assert.deepEqual(await Promise.all([a, b]), ["a", "b"]);',
+  '});'
+].join("\n");
+
 async function executeGeneratedCode(caseId, content) {
   const blocks = extractCodeBlocks(content);
   if (!blocks.length || !blocks[0].trim()) {
@@ -214,7 +288,9 @@ async function executeGeneratedCode(caseId, content) {
       ? SINGLE_FLIGHT_HIDDEN_TEST
       : caseId === "bounded-config-parser"
         ? BOUNDED_CONFIG_HIDDEN_TEST
-        : null;
+        : caseId === "versioned-cache-invalidation"
+          ? INVALIDATION_RACE_HIDDEN_TEST
+          : null;
   if (!hiddenTest) {
     return { status: "not_applicable", exitCode: null, stdout: "", stderr: "" };
   }
@@ -571,7 +647,7 @@ async function runBenchmark({
         });
 
         let execution = null;
-        if (["group-by-stable", "async-single-flight", "bounded-config-parser"].includes(testCase.id)) {
+        if (["group-by-stable", "async-single-flight", "bounded-config-parser", "versioned-cache-invalidation"].includes(testCase.id)) {
           try {
             execution = await executeGeneratedCodeImpl(testCase.id, completion.content);
           } catch (error) {

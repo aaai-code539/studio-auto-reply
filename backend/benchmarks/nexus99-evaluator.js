@@ -124,6 +124,18 @@ function evaluateBoundedConfigParser(content) {
   ];
 }
 
+function evaluateInvalidationRace(content) {
+  const code = extractCodeBlocks(content).join("\n");
+  return [
+    { name: "진행 중 요청 추적", passed: /pending/.test(code) && /new\s+Map\s*\(/.test(code) },
+    { name: "무효화 시 캐시 제거", passed: /invalidate\s*\(/.test(code) && /cache\.delete|values\.delete/.test(code) },
+    { name: "오래된 요청의 재저장 방지", passed: /pending\.get\([^)]*\)\s*===\s*request/.test(code) },
+    { name: "최신 요청만 상태 정리", passed: /finally\s*\(/.test(code) && /pending\.delete/.test(code) },
+    { name: "경합 재현 테스트", passed: /Promise\.all|deferred/.test(content) && /invalidate/.test(content) },
+    { name: "오류 전파 테스트", passed: /assert\.rejects/.test(content) }
+  ];
+}
+
 function evaluateCoding(content) {
   return evaluateGroupByStable(content);
 }
@@ -198,6 +210,8 @@ function evaluateSemanticChecks(testCase, content) {
       return evaluateConcurrency(content);
     case "bounded-config-parser":
       return evaluateBoundedConfigParser(content);
+    case "versioned-cache-invalidation":
+      return evaluateInvalidationRace(content);
     default:
       break;
   }
