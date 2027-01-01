@@ -45,8 +45,13 @@ function evaluateFormalLogic(content) {
     text.includes("d이면서c인개체");
 
   const suppliesCountermodel =
-    /d\(b\)/.test(text) &&
-    /c\(b\)/.test(text);
+    /d\\(a\\)/.test(text) &&
+    /a\\(a\\)/.test(text) &&
+    /b\\(a\\)/.test(text) &&
+    /¬c\\(a\\)/.test(text) &&
+    /d\\(b\\)/.test(text) &&
+    /c\\(b\\)/.test(text) &&
+    /¬b\\(b\\)/.test(text);
 
   return [
     { name: "존재 결론 보존", passed: hasExistentialConclusion },
