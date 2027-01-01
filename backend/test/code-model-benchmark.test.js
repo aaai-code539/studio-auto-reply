@@ -90,6 +90,67 @@ test("Code-X keeps groupBy and single-flight checks scoped to their own tasks", 
   assert.ok(concurrencyChecks.every((check) => check.passed), JSON.stringify(concurrencyChecks));
 });
 
+test("Code-X evaluates cache invalidation races with task-specific checks and isolated execution", async () => {
+  const answer = [
+    "The root cause is that an older in-flight request can repopulate the cache after invalidation. Request identity prevents stale writes and stale cleanup.",
+    "```js",
+    "function createInvalidatableCache(fetchValue) {",
+    "  if (typeof fetchValue !== 'function') throw new TypeError('fetchValue must be a function');",
+    "  const values = new Map();",
+    "  const pending = new Map();",
+    "  return {",
+    "    get(key) {",
+    "      if (values.has(key)) return Promise.resolve(values.get(key));",
+    "      if (pending.has(key)) return pending.get(key);",
+    "      const request = Promise.resolve().then(() => fetchValue(key)).then((value) => {",
+    "        if (pending.get(key) === request) values.set(key, value);",
+    "        return value;",
+    "      }).finally(() => {",
+    "        if (pending.get(key) === request) pending.delete(key);",
+    "      });",
+    "      pending.set(key, request);",
+    "      return request;",
+    "    },",
+    "    invalidate(key) { values.delete(key); pending.delete(key); }",
+    "  };",
+    "}",
+    "module.exports = createInvalidatableCache;",
+    "```",
+    "Tests use deferred gates and Promise.all to reproduce invalidation races.",
+    "assert.rejects verifies errors propagate and remain retryable."
+  ].join("\n");
+  const checks = evaluateSemanticChecks({
+    id: "debug-concurrency",
+    caseId: "versioned-cache-invalidation"
+  }, answer);
+  assert.equal(checks.length, 6);
+  assert.ok(checks.every((check) => check.passed), JSON.stringify(checks));
+
+  let executions = 0;
+  const report = await runBenchmark({
+    models: ["candidate/one:free"],
+    cases: [{
+      id: "versioned-cache-invalidation",
+      evaluatorId: "debug-concurrency",
+      prompt: "Find and fix the cache invalidation race."
+    }],
+    apiKey: "test-secret",
+    intervalMs: 0,
+    executeGeneratedCodeImpl: async (caseId, source) => {
+      executions += 1;
+      assert.equal(caseId, "versioned-cache-invalidation");
+      assert.equal(source, answer);
+      return { status: "passed", exitCode: 0, stdout: "3 tests passed", stderr: "" };
+    },
+    fetchImpl: async () => new Response(JSON.stringify({
+      choices: [{ message: { content: answer }, finish_reason: "stop" }]
+    }), { status: 200 })
+  });
+  assert.equal(executions, 1);
+  assert.equal(report.results[0].execution.status, "passed");
+  assert.equal(report.results[0].checks.at(-1).name, "격리 환경 독립 실행 테스트");
+});
+
 test("bounded-config-parser is executed in the isolated test runner", async () => {
   const fence = String.fromCharCode(96, 96, 96);
   const answer = [
