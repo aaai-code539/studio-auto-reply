@@ -695,7 +695,7 @@ async function runBenchmark({
     leaderboard: buildLeaderboard(models, results),
     results,
     limitations: [
-      "The first two Node.js coding tasks are checked against independent hidden node:test cases inside a network-disabled Docker container with resource limits.",
+      "The three Node.js coding tasks are checked against independent hidden node:test cases inside a network-disabled Docker container with resource limits.",
       "The Rhino ES5 task is statically screened only; it is not run because the MessengerBotR runtime and API2 event environment are not present in this CI sandbox.",
       "Free model availability and provider limits can change. A failed request is availability data, not a zero-quality model score."
     ]
