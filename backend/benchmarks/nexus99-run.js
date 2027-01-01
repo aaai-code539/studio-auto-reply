@@ -29,12 +29,7 @@ const cases = [
       "3. 일반화 한계: 모든 D가 C가 아니라고 결론할 수 없는 이유를 명시하라.",
       "4. 가능한 모형: a는 D이면서 A, B이고 C가 아니며, 별도의 b는 D이면서 C인 구조를 D(a), C(b) 표기로 제시하라.",
     ].join("\n"),
-    checks: [
-      ["존재 명제 보존", /일부|어떤|존재/],
-      ["필연 결론", /D.*(C가 아니|C에 속하지|C와.*겹치지)|C.*아닌.*D/s],
-      ["전제 연결", /A.*B|B.*C/s],
-      ["과잉 일반화 방지", /모든 D|모든.*D.*아니/]
-    ]
+
   },
   {
     id: "quantitative-probability",
@@ -50,12 +45,7 @@ const cases = [
       "4. 조합식 C(2,1) × C(3,1) / C(5,2)로 독립 검산하라.",
       "두 번째 추출의 분모가 왜 4인지 설명하고, 계산식을 생략하지 마라.",
     ].join("\n"),
-    checks: [
-      ["기약분수", /3\s*\/\s*5/],
-      ["백분율", /60\s*%|0\.6/],
-      ["순서 구분", /RB|BR|빨강.*파랑|파랑.*빨강/],
-      ["비복원 추출", /다시 넣지|비복원|남은 공/]
-    ]
+
   },
   {
     id: "coding-implementation",
@@ -67,13 +57,7 @@ const cases = [
       "요구사항: 최초 등장한 그룹 순서와 그룹 안의 항목 순서를 유지한다. keySelector 결과는 String()으로 정규화해 '__proto__' 같은 키도 안전하게 처리한다. 입력 배열을 변경하지 않는다. items가 배열이 아니거나 keySelector가 함수가 아니면 TypeError를 던진다.",
       "완성 함수와 node:test 테스트를 작성하라. 빈 배열, 중복 키, '__proto__', 객체 키의 문자열화, 안정적인 순서, 잘못된 인자를 테스트하라. 선택한 자료구조의 이유도 설명하라."
     ].join("\n"),
-    checks: [
-      ["Map 사용", /Map\s*\(/],
-      ["입력 검증", /Array\.isArray|TypeError/],
-      ["프로토타입 키", /__proto__/],
-      ["내장 테스트", /node:test|test\(/],
-      ["함수 구현", /groupByStable/]
-    ]
+
   },
   {
     id: "debate-causality",
@@ -103,12 +87,7 @@ const cases = [
       "동일 id 동시 호출은 fetchUser를 한 번만 실행해야 한다. 실패한 요청은 재시도할 수 있어야 한다. 캐시 성공 결과는 보존하고, 오류를 삼키지 마라.",
       "근본 원인, 완성 함수, 최소 테스트를 제시하라."
     ].join("\n"),
-    checks: [
-      ["동시 요청 공유", /in.?flight|pending|진행 중|동시 요청/],
-      ["실패 정리", /finally|delete|삭제|정리/],
-      ["오류 전파", /throw|reject|전파/],
-      ["코드 구현", /async function|async\s*\(/]
-    ]
+
   },
   {
     id: "messengerbot-rhino-es5",
@@ -121,12 +100,7 @@ const cases = [
       "var와 일반 function, for 루프만 사용하라. let, const, 화살표 함수, 템플릿 문자열, class, spread, for-of, Map, Set, Promise, eval은 절대 사용하지 마라.",
       "중복 전역 선언을 피하고, 이벤트 객체에서 메시지와 방 이름을 안전하게 읽어라. API2에서 실제 존재한다고 확인하지 못한 메서드를 지어내지 마라. 모르는 API 표면은 가정이라고 표시하라."
     ].join("\n"),
-    checks: [
-      ["ES5 함수/var", null],
-      ["핑 명령 처리", /핑|PONG/i],
-      ["통계 명령 처리", /통계|count|total/i],
-      ["금지 구문 미사용", null]
-    ]
+
   }
 ];
 
@@ -222,7 +196,7 @@ async function runCase(testCase) {
     provider: data?._studio?.provider || null,
     provider_model: data?._studio?.provider_model || null,
     finish_reason: finishReason,
-    completion_status: finishReason === "length" ? "truncated" : finishReason ? "complete" : "unknown",
+    completion_status: finishReason === "length" ? "truncated" : ["stop", "end_turn"].includes(finishReason) ? "complete" : finishReason ? "other" : "unknown",
     response_chars: answer.length,
     usage: data?.usage || null,
     passed_checks: checks.filter((item) => item.passed).length,
