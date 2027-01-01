@@ -272,7 +272,7 @@ async function main() {
         result = await runCase(testCase);
       }
       results.push(result);
-      process.stdout.write(`${result.passed_checks}/${result.total_checks} structural checks\n`);
+      process.stdout.write(`${result.passed_checks}/${result.total_checks} semantic checks\n`);
     } catch (error) {
       results.push({ id: testCase.id, category: testCase.category, error: error.message });
       process.stdout.write(`FAILED: ${error.message}\n`);
