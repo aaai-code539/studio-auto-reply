@@ -132,7 +132,8 @@ function evaluateInvalidationRace(content) {
     { name: "오래된 요청의 재저장 방지", passed: /pending\.get\([^)]*\)\s*===\s*request/.test(code) },
     { name: "최신 요청만 상태 정리", passed: /finally\s*\(/.test(code) && /pending\.delete/.test(code) },
     { name: "경합 재현 테스트", passed: /Promise\.all|deferred/.test(content) && /invalidate/.test(content) },
-    { name: "오류 전파 테스트", passed: /assert\.rejects/.test(content) }
+    { name: "오류 전파 테스트", passed: /assert\.rejects/.test(content) },
+    { name: "실패 후 재시도 검증", passed: /retry|재시도/i.test(content) }
   ];
 }
 
