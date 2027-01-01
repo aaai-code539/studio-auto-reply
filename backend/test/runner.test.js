@@ -2,6 +2,7 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const { createCodeRunner } = require("../src/runner");
 const { createJobQueue } = require("../src/job-queue");
+const { loadConfig } = require("../src/config");
 
 function successResult() {
   return { stdout: "42\\n", stderr: "", exitCode: 0, timedOut: false, durationMs: 12 };
@@ -80,4 +81,122 @@ test("runner rejects missing workspace entrypoints and unknown payload fields", 
     code: "1",
     extra: true
   }), /Invalid JavaScript execution request/);
+});
+
+test("remote runner sends authenticated bounded requests and validates the result", async () => {
+  let calledUrl = "";
+  let calledOptions;
+  const execute = createCodeRunner({
+    queue: { submit: () => { throw new Error("remote mode must not use the Termux queue"); } },
+    url: "https://runner.example/v1/execute",
+    token: "remote-runner-test-token",
+    timeoutMs: 1000,
+    fetchImpl: async (url, options) => {
+      calledUrl = url;
+      calledOptions = options;
+      return {
+        ok: true,
+        status: 200,
+        text: async () => JSON.stringify(successResult())
+      };
+    }
+  });
+
+  const input = { language: "javascript", code: "console.log(42)" };
+  const result = await execute(input);
+
+  assert.equal(calledUrl, "https://runner.example/v1/execute");
+  assert.equal(calledOptions.method, "POST");
+  assert.equal(calledOptions.redirect, "error");
+  assert.equal(calledOptions.headers.authorization, "Bearer remote-runner-test-token");
+  assert.deepEqual(JSON.parse(calledOptions.body), input);
+  assert.equal(result.exitCode, 0);
+});
+
+test("remote runner does not fall back to the Termux queue after an upstream error", async () => {
+  let queueCalls = 0;
+  const execute = createCodeRunner({
+    queue: { submit: async () => { queueCalls += 1; } },
+    url: "https://runner.example/v1/execute",
+    token: "remote-runner-test-token",
+    fetchImpl: async () => ({
+      ok: false,
+      status: 401,
+      text: async () => JSON.stringify({ error: "private runner detail" })
+    })
+  });
+
+  await assert.rejects(execute({ language: "javascript", code: "1" }), (error) => {
+    assert.equal(error.statusCode, 502);
+    assert.equal(error.message.includes("private runner detail"), false);
+    return true;
+  });
+  assert.equal(queueCalls, 0);
+});
+
+test("remote runner maps a timeout and preserves its cause", async () => {
+  const execute = createCodeRunner({
+    url: "https://runner.example/v1/execute",
+    token: "remote-runner-test-token",
+    timeoutMs: 10,
+    fetchImpl: async (_url, options) => new Promise((_resolve, reject) => {
+      options.signal.addEventListener("abort", () => reject(new Error("aborted")), { once: true });
+    })
+  });
+
+  await assert.rejects(execute({ language: "javascript", code: "1" }), (error) => {
+    assert.equal(error.statusCode, 504);
+    assert.equal(error.cause.message, "aborted");
+    return true;
+  });
+});
+
+test("remote runner rejects invalid response JSON and malformed results", async () => {
+  const invalidJsonRunner = createCodeRunner({
+    url: "https://runner.example/v1/execute",
+    token: "remote-runner-test-token",
+    fetchImpl: async () => ({ ok: true, status: 200, text: async () => "not-json" })
+  });
+  await assert.rejects(
+    invalidJsonRunner({ language: "javascript", code: "1" }),
+    /invalid JSON/
+  );
+
+  const malformedResultRunner = createCodeRunner({
+    url: "https://runner.example/v1/execute",
+    token: "remote-runner-test-token",
+    fetchImpl: async () => ({ ok: true, status: 200, text: async () => JSON.stringify({ stdout: 42 }) })
+  });
+  await assert.rejects(
+    malformedResultRunner({ language: "javascript", code: "1" }),
+    /invalid result/
+  );
+});
+
+test("remote runner configuration requires HTTPS and an authentication token", () => {
+  assert.throws(
+    () => loadConfig({ CODE_RUNNER_URL: "https://runner.example/v1/execute" }),
+    /CODE_RUNNER_TOKEN is required/
+  );
+  assert.throws(
+    () => loadConfig({
+      CODE_RUNNER_URL: "http://runner.example/v1/execute",
+      CODE_RUNNER_TOKEN: "test-token"
+    }),
+    /must use HTTPS/
+  );
+  assert.throws(
+    () => loadConfig({
+      CODE_RUNNER_URL: "https://runner.example/execute",
+      CODE_RUNNER_TOKEN: "test-token"
+    }),
+    /point directly to \/v1\/execute/
+  );
+
+  const config = loadConfig({
+    CODE_RUNNER_URL: "http://127.0.0.1:8788/v1/execute",
+    CODE_RUNNER_TOKEN: "local-test-token"
+  });
+  assert.equal(config.codeRunnerUrl, "http://127.0.0.1:8788/v1/execute");
+  assert.equal(config.codeRunnerToken, "local-test-token");
 });

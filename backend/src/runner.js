@@ -64,12 +64,103 @@ function validateExecutionResult(data) {
   };
 }
 
-function createCodeRunner({ queue }) {
-  return async function executeCode(input) {
-    if (!queue || typeof queue.submit !== "function") {
-      throw createRunnerError("Termux execution worker is not configured.", 503);
-    }
+function createRemoteCodeRunner({ url, token, timeoutMs, fetchImpl }) {
+  if (typeof url !== "string" || !url || typeof token !== "string" || !token) {
+    throw new TypeError("Remote code runner requires a URL and token.");
+  }
+  if (!Number.isSafeInteger(timeoutMs) || timeoutMs <= 0) {
+    throw new TypeError("Remote code runner timeout must be a positive integer.");
+  }
+  if (typeof fetchImpl !== "function") {
+    throw new TypeError("Remote code runner requires a fetch implementation.");
+  }
+
+  const endpoint = new URL(url);
+  const isLocalHttp = endpoint.protocol === "http:" &&
+    ["localhost", "127.0.0.1", "[::1]"].includes(endpoint.hostname);
+  if (endpoint.protocol !== "https:" && !isLocalHttp) {
+    throw new TypeError("Remote code runner must use HTTPS outside local development.");
+  }
+  if (endpoint.username || endpoint.password || endpoint.search || endpoint.hash ||
+      endpoint.pathname !== "/v1/execute") {
+    throw new TypeError("Remote code runner URL must point directly to /v1/execute.");
+  }
+
+  return async function executeRemoteCode(input) {
     validateExecutionInput(input);
+
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), timeoutMs);
+    try {
+      let response;
+      try {
+        response = await fetchImpl(endpoint.toString(), {
+          method: "POST",
+          redirect: "error",
+          signal: controller.signal,
+          headers: {
+            authorization: "Bearer " + token,
+            "content-type": "application/json",
+            accept: "application/json"
+          },
+          body: JSON.stringify(input)
+        });
+      } catch (cause) {
+        const timedOut = controller.signal.aborted;
+        const error = createRunnerError(
+          timedOut ? "Remote code runner timed out." : "Remote code runner is unavailable.",
+          timedOut ? 504 : 503
+        );
+        error.cause = cause;
+        throw error;
+      }
+
+      let raw;
+      try {
+        raw = await response.text();
+      } catch (cause) {
+        const error = createRunnerError("Remote code runner returned an unreadable response.");
+        error.cause = cause;
+        throw error;
+      }
+
+      let data;
+      try {
+        data = JSON.parse(raw);
+      } catch (cause) {
+        const error = createRunnerError("Remote code runner returned invalid JSON.");
+        error.cause = cause;
+        throw error;
+      }
+
+      if (!response.ok) {
+        const statusCode = response.status === 429 || response.status >= 500 ? 503 : 502;
+        throw createRunnerError("Remote code runner rejected the execution request.", statusCode);
+      }
+
+      return validateExecutionResult(data);
+    } finally {
+      clearTimeout(timer);
+    }
+  };
+}
+
+function createCodeRunner({
+  queue,
+  url = "",
+  token = "",
+  timeoutMs = 10000,
+  fetchImpl = fetch
+} = {}) {
+  if (url) {
+    return createRemoteCodeRunner({ url, token, timeoutMs, fetchImpl });
+  }
+
+  return async function executeCode(input) {
+    validateExecutionInput(input);
+    if (!queue || typeof queue.submit !== "function") {
+      throw createRunnerError("Code execution worker is not configured.", 503);
+    }
     const result = await queue.submit(input);
     return validateExecutionResult(result);
   };
