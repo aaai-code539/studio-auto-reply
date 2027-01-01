@@ -117,13 +117,14 @@ test("Code-X evaluates cache invalidation races with task-specific checks and is
     "module.exports = createInvalidatableCache;",
     "```",
     "Tests use deferred gates and Promise.all to reproduce invalidation races.",
+    "A failed request is retried successfully on a later call.",
     "assert.rejects verifies errors propagate and remain retryable."
   ].join("\n");
   const checks = evaluateSemanticChecks({
     id: "debug-concurrency",
     caseId: "versioned-cache-invalidation"
   }, answer);
-  assert.equal(checks.length, 6);
+  assert.equal(checks.length, 7);
   assert.ok(checks.every((check) => check.passed), JSON.stringify(checks));
 
   let executions = 0;
@@ -140,7 +141,7 @@ test("Code-X evaluates cache invalidation races with task-specific checks and is
       executions += 1;
       assert.equal(caseId, "versioned-cache-invalidation");
       assert.equal(source, answer);
-      return { status: "passed", exitCode: 0, stdout: "3 tests passed", stderr: "" };
+      return { status: "passed", exitCode: 0, stdout: "4 tests passed", stderr: "" };
     },
     fetchImpl: async () => new Response(JSON.stringify({
       choices: [{ message: { content: answer }, finish_reason: "stop" }]
