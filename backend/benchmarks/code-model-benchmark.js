@@ -138,18 +138,18 @@ async function requestCompletion({
       throw error;
     }
 
+    if (!response.ok) {
+      const error = new Error("OpenRouter request failed with HTTP " + response.status + ".");
+      error.statusCode = response.status;
+      throw error;
+    }
+
     let data;
     try {
       data = JSON.parse(raw);
     } catch (cause) {
       const error = new Error("OpenRouter returned invalid JSON.", { cause });
       error.statusCode = 502;
-      throw error;
-    }
-
-    if (!response.ok) {
-      const error = new Error("OpenRouter request failed with HTTP " + response.status + ".");
-      error.statusCode = response.status;
       throw error;
     }
 
