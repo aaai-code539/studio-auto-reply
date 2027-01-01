@@ -162,8 +162,8 @@ async function executeGeneratedCode(caseId, content) {
   const containerName = "studio-code-benchmark-" + randomUUID();
   try {
     await Promise.all([
-      fs.writeFile(path.join(directory, "implementation.js"), blocks[0], { mode: 0o600 }),
-      fs.writeFile(path.join(directory, "benchmark.test.js"), hiddenTest, { mode: 0o600 })
+      fs.writeFile(path.join(directory, "implementation.js"), blocks[0], { mode: 0o644 }),
+      fs.writeFile(path.join(directory, "benchmark.test.js"), hiddenTest, { mode: 0o644 })
     ]);
 
     const args = [
