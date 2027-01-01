@@ -11,7 +11,12 @@ const { createJobQueue } = require("./job-queue");
 
 const config = loadConfig();
 const executionQueue = createJobQueue({ timeoutMs: config.executionTimeoutMs + 5000 });
-const executeCode = createCodeRunner({ queue: executionQueue });
+const executeCode = createCodeRunner({
+  queue: executionQueue,
+  url: config.codeRunnerUrl,
+  token: config.codeRunnerToken,
+  timeoutMs: config.executionTimeoutMs
+});
 function applySystemPrompt(payload) {
   const systemPrompt = SYSTEM_PROMPTS[payload.model];
 
