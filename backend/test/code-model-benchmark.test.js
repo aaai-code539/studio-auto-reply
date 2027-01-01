@@ -292,49 +292,53 @@ test("runBenchmark skips an unavailable model and continues with the next candid
   assert.equal(fallback.score_percent, 100);
 });
 
-test("runBenchmark stops safely after HTTP 429 and separates availability from quality", async () => {
-  let calls = 0;
+test("runBenchmark isolates HTTP 429 per model and continues with the next candidate", async () => {
+  const calls = [];
   const waits = [];
+  const models = ["candidate/one:free", "candidate/two:free"];
+  const answer = [
+    "The implementation never mutates the input array.",
+    "```js",
+    "function groupByStable(items, keySelector) {",
+    "  if (!Array.isArray(items) || typeof keySelector !== 'function') throw new TypeError('invalid');",
+    "  const groups = new Map();",
+    "  for (const item of items) { const key = String(keySelector(item)); if (!groups.has(key)) groups.set(key, []); groups.get(key).push(item); }",
+    "  return groups;",
+    "}",
+    "```",
+    "Tests cover stable order and prototype-like keys."
+  ].join("\n");
   const report = await runBenchmark({
-    models: ["candidate/one:free", "candidate/two:free"],
-    cases: [
-      { id: "case-one", evaluatorId: "unknown", prompt: "one" },
-      { id: "case-two", evaluatorId: "unknown", prompt: "two" }
-    ],
+    models,
+    cases: [{ id: "case-one", evaluatorId: "coding-implementation", prompt: "one" }],
     apiKey: "test-secret",
     intervalMs: 0,
     wait: async (milliseconds) => waits.push(milliseconds),
-    fetchImpl: async () => {
-      calls += 1;
-      return new Response(JSON.stringify({
-        error: { code: "rate_limit_exceeded", message: "private provider diagnostic" }
-      }), { status: 429, headers: { "retry-after": "7" } });
+    fetchImpl: async (_url, options) => {
+      const model = JSON.parse(options.body).model;
+      calls.push(model);
+      if (model === models[0]) {
+        return new Response(JSON.stringify({ error: { code: "rate_limit_exceeded", message: "private provider diagnostic" } }), {
+          status: 429, headers: { "retry-after": "7" }
+        });
+      }
+      return new Response(JSON.stringify({ choices: [{ message: { content: answer }, finish_reason: "stop" }] }), { status: 200 });
     }
   });
 
-  assert.equal(calls, 1);
-  assert.deepEqual(waits, []);
+  assert.deepEqual(calls, models);
+  assert.deepEqual(waits, [7000]);
   assert.equal(report.version, 3);
-  assert.equal(report.status, "inconclusive_provider_rate_limited");
+  assert.equal(report.status, "partial_provider_rate_limited");
   assert.equal(report.rate_limited, true);
-  assert.equal(report.results.length, 1);
-  assert.equal(report.results[0].request_attempts, 1);
+  assert.equal(report.results.length, 2);
   assert.equal(report.results[0].error.category, "provider_rate_limited");
-  assert.equal(report.results[0].error.retryable, false);
   assert.equal(report.results[0].error.retry_after_ms, 7000);
   assert.equal(report.results[0].error.provider_error_code, "rate_limit_exceeded");
   assert.doesNotMatch(report.results[0].error.message, /private provider diagnostic/);
-  assert.equal(report.availability.status, "rate_limited");
-  assert.equal(report.availability.circuit_breaker, "stopped_after_first_429");
-  assert.deepEqual(report.availability.skipped_models, ["candidate/two:free"]);
-
-  const limited = report.leaderboard.find((entry) => entry.model === "candidate/one:free");
-  const skipped = report.leaderboard.find((entry) => entry.model === "candidate/two:free");
-  assert.equal(limited.availability_status, "rate_limited");
-  assert.equal(limited.availability_failures, 1);
-  assert.equal(limited.failed_cases, 0);
-  assert.equal(limited.score_percent, null);
-  assert.equal(skipped.availability_status, "skipped_after_rate_limit");
-  assert.equal(skipped.attempted_cases, 0);
-  assert.equal(skipped.score_percent, null);
+  assert.equal(report.availability.status, "degraded");
+  assert.equal(report.availability.circuit_breaker, "per_model_rate_limit");
+  assert.deepEqual(report.availability.skipped_models, []);
+  assert.equal(report.leaderboard.find((entry) => entry.model === models[0]).score_percent, null);
+  assert.equal(report.leaderboard.find((entry) => entry.model === models[1]).availability_status, "available");
 });
