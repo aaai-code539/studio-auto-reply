@@ -304,6 +304,7 @@ test("requestCompletion sends the selected model and extracts provider output", 
   assert.equal(request.options.headers.authorization, "Bearer test-secret");
   assert.equal(request.body.model, "candidate/model:free");
   assert.equal(request.body.temperature, 0.1);
+  assert.equal(request.body.max_tokens, 8192);
   assert.equal(result.content, "function answer() {}");
   assert.equal(result.finishReason, "stop");
   assert.equal(result.usage.total_tokens, 15);
