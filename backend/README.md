@@ -86,7 +86,7 @@ The response's `_studio` object reports the selected `task_mode`, `provider_rout
 
 The benchmark compares four currently listed free OpenRouter coding candidates: `z-ai/glm-5.3:free`, `particle-ai/particle-1:free`, `recursive/flint-v1.1:free`, and `nvidia/nemotron-3.5-lightning:free`. Override the list with comma-separated `CODE_BENCHMARK_MODELS` values.
 
-It evaluates stable grouping, async single-flight cache correctness, and MessengerBotR Rhino ES5 compatibility. The first two implementations are run against independent hidden `node:test` cases in a network-disabled Docker container with resource limits. The Rhino task is statically checked only because this CI environment does not provide the MessengerBotR API2 runtime.
+It evaluates stable grouping, async single-flight cache correctness, strict bounded configuration parsing, and MessengerBotR Rhino ES5 compatibility. The first three Node.js implementations are run against independent hidden `node:test` cases in a network-disabled Docker container with resource limits. The Rhino task is statically checked only because this CI environment does not provide the MessengerBotR API2 runtime.
 
 Run manually with `OPENROUTER_API_KEY` in the environment:
 
