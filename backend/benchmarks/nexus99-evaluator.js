@@ -1,0 +1,184 @@
+"use strict";
+
+function normalizeText(value) {
+  return String(value ?? "")
+    .normalize("NFKC")
+    .replace(/\\([%])/g, "$1")
+    .replace(/[\u200B-\u200D\uFEFF]/g, "")
+    .replace(/\u00A0/g, " ")
+    .replace(/[ \t\r\n]+/g, " ")
+    .trim();
+}
+
+function compactText(value) {
+  return normalizeText(value).replace(/\s+/g, "").toLowerCase();
+}
+
+function extractCodeBlocks(content) {
+  const blocks = [];
+  const pattern = /```(?:javascript|js)?[ \t]*\r?\n([\s\S]*?)```/gi;
+  let match;
+  while ((match = pattern.exec(content)) !== null) {
+    blocks.push(match[1]);
+  }
+  return blocks;
+}
+
+function evaluateFormalLogic(content) {
+  const text = compactText(content);
+  const hasExistentialConclusion =
+    /∃x.*d\(x\).*¬c\(x\)/.test(text) ||
+    text.includes("어떤d는c가아니다") ||
+    text.includes("일부d는c가아니다");
+
+  const linksAToB =
+    /a(?:\(x\))?(?:→|->)b/.test(text) ||
+    text.includes("모든a는b");
+  const linksBToNotC =
+    /b(?:\(x\))?(?:→|->)¬c/.test(text) ||
+    text.includes("어떤b도c가아니다") ||
+    text.includes("모든b는c가아니다");
+
+  const rejectsUniversalConclusion =
+    /모든d.{0,45}(?:결론할수없|추론할수없|말할수없|아니라고할수없)/.test(text) ||
+    text.includes("다른d는c일수있") ||
+    text.includes("d이면서c인개체");
+
+  const suppliesCountermodel =
+    /d\(b\)/.test(text) &&
+    /c\(b\)/.test(text);
+
+  return [
+    { name: "존재 결론 보존", passed: hasExistentialConclusion },
+    { name: "두 전제의 연결", passed: linksAToB && linksBToNotC },
+    { name: "전칭 결론의 한계", passed: rejectsUniversalConclusion },
+    { name: "가능한 모형 제시", passed: suppliesCountermodel }
+  ];
+}
+
+function evaluateProbability(content) {
+  const text = compactText(content);
+  const hasFinalFraction = /3\/5/.test(text);
+  const hasPercentage = /60%|0\.6(?:0*)%?/.test(text);
+  const hasBothOrders =
+    (text.includes("p(rb)") && text.includes("p(br)")) ||
+    (/(?:r|빨강|빨간공)(?:→|->)(?:b|파랑|파란공)/.test(text) &&
+      /(?:b|파랑|파란공)(?:→|->)(?:r|빨강|빨간공)/.test(text));
+  const hasWithoutReplacement =
+    /다시넣지|비복원/.test(text) &&
+    ["2/5", "3/4", "3/5", "2/4"].every((fraction) => text.includes(fraction));
+  const hasCombinatorialCrossCheck =
+    text.includes("조합") &&
+    /6\/10/.test(text) &&
+    /3\/5/.test(text);
+
+  return [
+    { name: "최종 기약분수", passed: hasFinalFraction },
+    { name: "백분율", passed: hasPercentage },
+    { name: "두 추출 순서 분리", passed: hasBothOrders },
+    { name: "비복원 조건과 조건부 확률", passed: hasWithoutReplacement },
+    { name: "조합식 교차 검산", passed: hasCombinatorialCrossCheck }
+  ];
+}
+
+function evaluateCoding(content) {
+  const code = extractCodeBlocks(content).join("\n");
+  return [
+    { name: "Map 자료구조", passed: /\bnew\s+Map\s*\(/.test(code) },
+    {
+      name: "입력 검증",
+      passed: /Array\.isArray/.test(code) && /TypeError/.test(code)
+    },
+    { name: "프로토타입 키 처리", passed: code.includes("__proto__") },
+    { name: "실행 가능한 테스트 형태", passed: /node:test|node\s+--test/.test(content) },
+    { name: "함수 구현", passed: /groupByStable\s*\(/.test(code) },
+    { name: "입력 불변성 설명", passed: /변경하지|수정하지|불변/.test(content) }
+  ];
+}
+
+function evaluateConcurrency(content) {
+  const text = normalizeText(content);
+  const code = extractCodeBlocks(content).join("\n");
+  return [
+    {
+      name: "진행 중 요청 공유",
+      passed: /pending|in.?flight/i.test(text) && /new\s+Map\s*\(/.test(code)
+    },
+    {
+      name: "성공·실패 후 진행 상태 정리",
+      passed: /finally/.test(code) && /pending\.delete\s*\(/.test(code)
+    },
+    {
+      name: "실패 전파",
+      passed: /throw\s+/.test(code) || /reject\s*\(/.test(code)
+    },
+    {
+      name: "동시 호출 테스트",
+      passed: /Promise\.all/.test(content) && /callCount|호출\s*횟수|호출\s*카운트/.test(content)
+    }
+  ];
+}
+
+function evaluateMessengerBot(content) {
+  const blocks = extractCodeBlocks(content);
+  const code = blocks.join("\n");
+  const forbiddenPatterns = [
+    /\b(?:let|const|class|async|await)\b/,
+    /=>/,
+    /\.\.\./,
+    /\b(?:Map|Set|Promise)\b/,
+    /\beval\s*\(/,
+    /\bfor\s*\([^)]*\bof\b/
+  ];
+  const hasForbiddenSyntax = forbiddenPatterns.some((pattern) => pattern.test(code));
+  const disclosure = /가정|확인되지않|검증되지않|확인필요/.test(compactText(content));
+
+  return [
+    {
+      name: "ES5 코드 블록",
+      passed: blocks.length > 0 && /\bvar\s+/.test(code) && /\bfunction\b/.test(code)
+    },
+    {
+      name: "핑 명령 동작",
+      passed: /핑/.test(code) && /PONG/i.test(code)
+    },
+    {
+      name: "통계 명령 동작",
+      passed: /통계/.test(code) && /commandCount|count|total/i.test(code)
+    },
+    {
+      name: "금지 문법·API 미사용",
+      passed: blocks.length > 0 && !hasForbiddenSyntax
+    },
+    {
+      name: "미확인 API 가정 고지",
+      passed: disclosure
+    }
+  ];
+}
+
+function evaluateSemanticChecks(testCase, content) {
+  switch (testCase.id) {
+    case "formal-logic":
+      return evaluateFormalLogic(content);
+    case "quantitative-probability":
+      return evaluateProbability(content);
+    case "coding-implementation":
+      return evaluateCoding(content);
+    case "debug-concurrency":
+      return evaluateConcurrency(content);
+    case "messengerbot-rhino-es5":
+      return evaluateMessengerBot(content);
+    default:
+      return testCase.checks.map(([name, pattern]) => ({
+        name,
+        passed: pattern.test(normalizeText(content))
+      }));
+  }
+}
+
+module.exports = {
+  normalizeText,
+  extractCodeBlocks,
+  evaluateSemanticChecks
+};
