@@ -60,10 +60,10 @@ function evaluateProbability(content) {
   const text = compactText(content);
   const hasFinalFraction = /3\/5/.test(text);
   const hasPercentage = /60%|0\.6(?:0*)%?/.test(text);
-  const hasBothOrders =
-    (text.includes("p(rb)") && text.includes("p(br)")) ||
-    (/(?:r|빨강|빨간공)(?:→|->)(?:b|파랑|파란공)/.test(text) &&
-      /(?:b|파랑|파란공)(?:→|->)(?:r|빨강|빨간공)/.test(text));
+  const hasBothOrders = text.includes("p(rb)") && text.includes("p(br)");
+  const hasCorrectConditionalProducts =
+    /2\/5.*3\/4.*3\/10/.test(text) &&
+    /3\/5.*2\/4.*3\/10/.test(text);
   const hasWithoutReplacement =
     /다시넣지|비복원/.test(text) &&
     ["2/5", "3/4", "3/5", "2/4"].every((fraction) => text.includes(fraction));
@@ -76,6 +76,7 @@ function evaluateProbability(content) {
     { name: "최종 기약분수", passed: hasFinalFraction },
     { name: "백분율", passed: hasPercentage },
     { name: "두 추출 순서 분리", passed: hasBothOrders },
+    { name: "순서별 조건부 곱셈", passed: hasCorrectConditionalProducts },
     { name: "비복원 조건과 조건부 확률", passed: hasWithoutReplacement },
     { name: "조합식 교차 검산", passed: hasCombinatorialCrossCheck }
   ];
