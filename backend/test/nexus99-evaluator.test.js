@@ -44,7 +44,7 @@ test("probability evaluator accepts escaped percent, both orders, no replacement
     "B → R: 3/5 × 2/4 = 3/10",
     "최종 확률은 3/5 = 60\\%다. 비복원 추출이다.",
     "조합식으로 6/10 = 3/5를 얻는다."
-  ].join("\\n");
+  ].join("\n");
   const invalid = "확률은 3/5이고 약 60%다. 두 공을 뽑는다.";
 
   const validChecks = evaluateSemanticChecks({ id: "quantitative-probability" }, valid);
