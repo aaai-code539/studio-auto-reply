@@ -10,7 +10,9 @@ const {
   requestCompletion,
   runBenchmark,
   executeGeneratedCode,
-  createMutationVariant
+  createMutationVariant,
+  assessSpartanCase,
+  summarizeSpartanAssessments
 } = require("../benchmarks/code-model-benchmark");
 const { evaluateSemanticChecks } = require("../benchmarks/nexus99-evaluator");
 
@@ -750,4 +752,74 @@ test("runBenchmark does not retry HTTP 429 when Retry-After exceeds the bounded 
   assert.equal(report.results[0].error.retry_after_ms, 120000);
   assert.equal(report.leaderboard.find((entry) => entry.model === models[0]).score_percent, null);
   assert.equal(report.leaderboard.find((entry) => entry.model === models[1]).score_percent, 100);
+});
+
+test("Spartan scoring rewards verified execution and strictly penalizes critical failures", () => {
+  const passed = assessSpartanCase([
+    { name: "semantic", passed: true },
+    { name: "응답 잘림 없음", passed: true },
+    { name: "격리 환경 독립 실행 테스트", passed: true },
+    { name: "생성 테스트 실행", passed: true },
+    { name: "변이 테스트로 후보 테스트 민감도 검증", passed: true }
+  ], {
+    hidden_tests: { status: "passed", exitCode: 0 },
+    candidate_tests: { status: "passed", exitCode: 0 },
+    mutation_tests: { status: "killed" }
+  });
+  assert.equal(passed.score, 100);
+  assert.equal(passed.grade, "S");
+  assert.deepEqual(passed.rewards, [
+    "hidden_tests_passed", "candidate_tests_passed", "mutation_killed", "perfect_case"
+  ]);
+
+  const failed = assessSpartanCase([
+    { name: "semantic", passed: true },
+    { name: "격리 환경 독립 실행 테스트", passed: false },
+    { name: "생성 테스트 실행", passed: true }
+  ], {
+    hidden_tests: { status: "failed", exitCode: 1 },
+    candidate_tests: { status: "passed", exitCode: 0 },
+    mutation_tests: { status: "not_run" }
+  });
+  assert.equal(failed.raw_score, 66.7);
+  assert.equal(failed.score, 59);
+  assert.equal(failed.grade, "F");
+  assert.equal(failed.critical_gate, "failed");
+  assert.ok(failed.penalties.includes("critical_gate_failed"));
+});
+
+test("Spartan scoring does not punish provider or test-infrastructure outages", () => {
+  const unavailable = assessSpartanCase([
+    { name: "semantic", passed: true },
+    { name: "격리 환경 독립 실행 테스트", passed: false }
+  ], {
+    hidden_tests: { status: "unavailable", exitCode: null },
+    candidate_tests: { status: "passed", exitCode: 0 }
+  });
+  assert.equal(unavailable.status, "unscored");
+  assert.equal(unavailable.score, null);
+  assert.equal(unavailable.grade, "UNRANKED");
+  assert.equal(unavailable.reason, "test_infrastructure_unavailable");
+
+  assert.deepEqual(summarizeSpartanAssessments([unavailable], 1), {
+    status: "unscored",
+    score_percent: null,
+    grade: "UNRANKED",
+    scored_cases: 0,
+    expected_cases: 1
+  });
+});
+
+test("Spartan aggregate score stays unranked until every expected case is scored", () => {
+  const one = assessSpartanCase([{ name: "semantic", passed: true }]);
+  const two = assessSpartanCase([{ name: "semantic", passed: false }]);
+  const partial = summarizeSpartanAssessments([one], 2);
+  assert.equal(partial.status, "partial");
+  assert.equal(partial.score_percent, null);
+  assert.equal(partial.grade, "UNRANKED");
+
+  const complete = summarizeSpartanAssessments([one, two], 2);
+  assert.equal(complete.status, "scored");
+  assert.equal(complete.score_percent, 50);
+  assert.equal(complete.grade, "F");
 });
