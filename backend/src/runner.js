@@ -68,14 +68,14 @@ function requireExecutedTestCase(result, entrypoint) {
   if (result.exitCode !== 0 || result.timedOut) return result;
 
   const fileName = entrypoint.slice(entrypoint.lastIndexOf("/") + 1);
-  const hasNamedTest = result.stdout.split(/\\r?\\n/).some((line) => {
+  const hasNamedTest = result.stdout.split(/\r?\n/).some((line) => {
     const prefix = "# Subtest: ";
     const normalizedLine = line.trimStart();
     return normalizedLine.startsWith(prefix) &&
       normalizedLine.slice(prefix.length).trim() !== fileName;
   });
-  const passedMatch = /^# pass (\\d+)$/m.exec(result.stdout);
-  const failedMatch = /^# fail (\\d+)$/m.exec(result.stdout);
+  const passedMatch = /^# pass (\d+)$/m.exec(result.stdout);
+  const failedMatch = /^# fail (\d+)$/m.exec(result.stdout);
 
   if (hasNamedTest && passedMatch && Number(passedMatch[1]) > 0 &&
       failedMatch && Number(failedMatch[1]) === 0) {
@@ -87,7 +87,7 @@ function requireExecutedTestCase(result, entrypoint) {
     exitCode: 1,
     stderr: [result.stderr, "Test mode requires at least one executed test case."]
       .filter(Boolean)
-      .join("\\n")
+      .join("\n")
   };
 }
 
