@@ -93,7 +93,7 @@ test("coding evaluator does not require literal prototype keys or immutability p
     "}",
     fence,
     "Tests use node:test."
-  ].join("\\n");
+  ].join("\n");
   const checks = evaluateSemanticChecks({ id: "coding-implementation", caseId: "group-by-stable" }, answer);
   assert.equal(checks.length, 4);
   assert.equal(allPass(checks), true, JSON.stringify(checks));
