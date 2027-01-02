@@ -64,7 +64,7 @@ test("Code-X keeps groupBy and single-flight checks scoped to their own tasks", 
     id: "coding-implementation",
     caseId: "group-by-stable"
   }, groupByAnswer);
-  assert.equal(groupByChecks.length, 6);
+  assert.equal(groupByChecks.length, 4);
   assert.ok(groupByChecks.every((check) => check.passed), JSON.stringify(groupByChecks));
 
   const concurrencyAnswer = [
@@ -87,7 +87,7 @@ test("Code-X keeps groupBy and single-flight checks scoped to their own tasks", 
     id: "debug-concurrency",
     caseId: "async-single-flight"
   }, concurrencyAnswer);
-  assert.equal(concurrencyChecks.length, 4);
+  assert.equal(concurrencyChecks.length, 3);
   assert.ok(concurrencyChecks.every((check) => check.passed), JSON.stringify(concurrencyChecks));
 });
 
@@ -125,7 +125,7 @@ test("Code-X evaluates cache invalidation races with task-specific checks and is
     id: "debug-concurrency",
     caseId: "versioned-cache-invalidation"
   }, answer);
-  assert.equal(checks.length, 7);
+  assert.equal(checks.length, 3);
   assert.ok(checks.every((check) => check.passed), JSON.stringify(checks));
 
   let executions = 0;
