@@ -310,6 +310,55 @@ test("requestCompletion sends the selected model and extracts provider output", 
   assert.equal(result.usage.total_tokens, 15);
 });
 
+test("requestCompletion classifies a response-body timeout separately from a read failure", async () => {
+  await assert.rejects(
+    requestCompletion({
+      model: "candidate/model:free",
+      prompt: "prompt",
+      apiKey: "test-secret",
+      timeoutMs: 10,
+      fetchImpl: async (_url, options) => ({
+        ok: true,
+        status: 200,
+        headers: { get: () => null },
+        text: () => new Promise((_resolve, reject) => {
+          options.signal.addEventListener("abort", () => reject(new Error("body aborted")), { once: true });
+        })
+      })
+    }),
+    (error) => {
+      assert.equal(error.statusCode, 504);
+      assert.equal(error.category, "provider_timeout");
+      assert.equal(error.retryable, true);
+      assert.match(error.message, /timed out/);
+      assert.equal(error.cause.message, "body aborted");
+      return true;
+    }
+  );
+
+  await assert.rejects(
+    requestCompletion({
+      model: "candidate/model:free",
+      prompt: "prompt",
+      apiKey: "test-secret",
+      timeoutMs: 1000,
+      fetchImpl: async () => ({
+        ok: true,
+        status: 200,
+        headers: { get: () => null },
+        text: async () => { throw new Error("socket reset"); }
+      })
+    }),
+    (error) => {
+      assert.equal(error.statusCode, 502);
+      assert.equal(error.category, "provider_response_read_error");
+      assert.equal(error.retryable, true);
+      assert.equal(error.cause.message, "socket reset");
+      return true;
+    }
+  );
+});
+
 test("requestCompletion reports HTTP failures without exposing provider response bodies", async () => {
   await assert.rejects(
     requestCompletion({
