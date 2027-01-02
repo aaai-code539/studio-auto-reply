@@ -142,7 +142,11 @@ test("Code-X evaluates cache invalidation races with task-specific checks and is
       executions += 1;
       assert.equal(caseId, "versioned-cache-invalidation");
       assert.equal(source, answer);
-      return { status: "passed", exitCode: 0, stdout: "4 tests passed", stderr: "" };
+      return {
+          status: "passed", exitCode: 0, stdout: "4 tests passed", stderr: "",
+          hidden_tests: { status: "passed", exitCode: 0 },
+          candidate_tests: { status: "passed", exitCode: 0 }
+        };
     },
     fetchImpl: async () => new Response(JSON.stringify({
       choices: [{ message: { content: answer }, finish_reason: "stop" }]
@@ -150,7 +154,8 @@ test("Code-X evaluates cache invalidation races with task-specific checks and is
   });
   assert.equal(executions, 1);
   assert.equal(report.results[0].execution.status, "passed");
-  assert.equal(report.results[0].checks.at(-1).name, "격리 환경 독립 실행 테스트");
+  assert.equal(report.results[0].checks.at(-2).name, "격리 환경 독립 실행 테스트");
+  assert.equal(report.results[0].checks.at(-1).name, "생성 테스트 실행");
 });
 
 test("bounded-config-parser is executed in the isolated test runner", async () => {
@@ -187,7 +192,11 @@ test("bounded-config-parser is executed in the isolated test runner", async () =
       calls += 1;
       assert.equal(caseId, "bounded-config-parser");
       assert.equal(content, answer);
-      return { status: "passed", exitCode: 0, stdout: "2 tests passed", stderr: "" };
+      return {
+          status: "passed", exitCode: 0, stdout: "2 tests passed", stderr: "",
+          hidden_tests: { status: "passed", exitCode: 0 },
+          candidate_tests: { status: "passed", exitCode: 0 }
+        };
     },
     fetchImpl: async () => new Response(JSON.stringify({
       choices: [{ message: { content: answer }, finish_reason: "stop" }]
@@ -195,7 +204,8 @@ test("bounded-config-parser is executed in the isolated test runner", async () =
   });
   assert.equal(calls, 1);
   assert.equal(report.results[0].execution.status, "passed");
-  assert.equal(report.results[0].checks.at(-1).name, "격리 환경 독립 실행 테스트");
+  assert.equal(report.results[0].checks.at(-2).name, "격리 환경 독립 실행 테스트");
+  assert.equal(report.results[0].checks.at(-1).name, "생성 테스트 실행");
 });
 
 test("real Docker harness executes hidden and candidate-authored cache invalidation tests", async (t) => {
@@ -428,7 +438,11 @@ test("runBenchmark scores each candidate with the same cases", async () => {
     cases: [caseDefinition],
     apiKey: "test-secret",
     intervalMs: 0,
-    executeGeneratedCodeImpl: async () => ({ status: "passed", exitCode: 0, stdout: "4 tests passed", stderr: "" }),
+    executeGeneratedCodeImpl: async () => ({
+      status: "passed", exitCode: 0, stdout: "4 tests passed", stderr: "",
+      hidden_tests: { status: "passed", exitCode: 0 },
+      candidate_tests: { status: "passed", exitCode: 0 }
+    }),
     fetchImpl: async (_url, options) => {
       calls += 1;
       assert.equal(JSON.parse(options.body).messages[0].content, caseDefinition.prompt);
@@ -446,7 +460,8 @@ test("runBenchmark scores each candidate with the same cases", async () => {
   assert.equal(report.version, 4);
   assert.equal(report.quality_target.status, "aspirational_benchmark_target");
   assert.equal(report.results[0].execution.status, "passed");
-  assert.equal(report.results[0].checks.at(-1).name, "격리 환경 독립 실행 테스트");
+  assert.equal(report.results[0].checks.at(-2).name, "격리 환경 독립 실행 테스트");
+  assert.equal(report.results[0].checks.at(-1).name, "생성 테스트 실행");
 });
 
 test("partial candidate runs expose coverage but never claim a full score", async () => {
