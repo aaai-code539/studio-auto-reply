@@ -11,6 +11,21 @@ test("unknown tools are rejected", () => {
   assert.throws(() => executeTool("shell", {}), /not allowlisted/);
 });
 
+test("workspace test mode rejects ordinary JavaScript entrypoints", () => {
+  const workspace = require("../src/workspace").createWorkspace({
+    "src/index.js": "console.log('not a test');"
+  });
+  assert.throws(
+    () => executeTool(
+      "workspace_execute",
+      { entrypoint: "src/index.js", mode: "test" },
+      workspace,
+      async () => ({ stdout: "", stderr: "", exitCode: 0, timedOut: false, durationMs: 1 })
+    ),
+    /recognized JavaScript test entrypoint/
+  );
+});
+
 test("agent instructions are merged into the leading system message", async () => {
   let captured;
   await runAgent({
