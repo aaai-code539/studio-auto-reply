@@ -6,6 +6,7 @@ const os = require("node:os");
 const { randomUUID } = require("node:crypto");
 const { spawnSync } = require("node:child_process");
 const { extractCodeBlocks, evaluateSemanticChecks } = require("./nexus99-evaluator");
+const { assessSpartanCase, summarizeSpartanAssessments } = require("./spartan-evaluator");
 const OPENROUTER_URL = "https://openrouter.ai/api/v1/chat/completions";
 const DEFAULT_INTERVAL_MS = 3500;
 const DEFAULT_TIMEOUT_MS = 90000;
@@ -764,7 +765,8 @@ function buildLeaderboard(models, results, caseCount = 0) {
         ? Math.round((passedChecks / totalChecks) * 1000) / 10
         : null,
       partial_score_percent: totalChecks === 0 ? null : Math.round((passedChecks / totalChecks) * 1000) / 10,
-      coverage_percent: caseCount === 0 ? 0 : Math.round((successful.length / caseCount) * 1000) / 10
+      coverage_percent: caseCount === 0 ? 0 : Math.round((successful.length / caseCount) * 1000) / 10,
+      spartan: summarizeSpartanAssessments(modelResults.map((result) => result.spartan_assessment), caseCount)
     };
   }).sort((left, right) => {
     if (left.score_percent === null && right.score_percent !== null) return 1;
@@ -869,9 +871,11 @@ async function runBenchmark({
           }
         }
 
+        const spartanAssessment = assessSpartanCase(checks, execution);
         results.push({
           model,
           case_id: testCase.id,
+          spartan_assessment: spartanAssessment,
           elapsed_ms: Date.now() - startedAt,
           request_attempts: request.attempts,
           finish_reason: completion.finishReason,
@@ -923,7 +927,7 @@ async function runBenchmark({
 
   return {
     benchmark: "STUDIO Code-X candidate screening",
-    version: 5,
+    version: 6,
     status,
     quality_target: QUALITY_TARGET,
     created_at: new Date().toISOString(),
@@ -951,6 +955,7 @@ async function runBenchmark({
       "The Rhino ES5 task is statically screened only; it is not run because the MessengerBotR runtime and API2 event environment are not present in this CI sandbox.",
       "Report version 5 requires candidate-authored tests to kill a task-specific valid mutant when a mutation pattern is recognized.",
       "Report version 5 sets score_percent to null until every case completes; partial_score_percent and coverage_percent expose incomplete evidence.",
+      "Report version 6 adds a strict Spartan grade: critical executable-test gate failures cap a case at 59/F, while infrastructure timeouts remain unscored.",
       "Free model availability and provider limits can change. A failed request is availability data, not a zero-quality model score."
     ]
   };
@@ -1005,5 +1010,7 @@ module.exports = {
   executeGeneratedCode,
   createMutationVariant,
   buildLeaderboard,
+  assessSpartanCase,
+  summarizeSpartanAssessments,
   runBenchmark
 };
