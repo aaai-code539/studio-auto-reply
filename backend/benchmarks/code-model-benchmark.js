@@ -58,7 +58,7 @@ const CASES = Object.freeze([
       "const cache = new Map();",
       "async function getUser(id) { if (cache.has(id)) return cache.get(id); const value = await fetchUser(id); cache.set(id, value); return value; }",
       "Implement createUserCache(fetchUser) returning an object with getUser(id). Concurrent calls for the same id must share exactly one in-flight fetch. Successful values are cached. Rejected fetches must not poison the cache and must be retryable. Different IDs may fetch concurrently. Do not swallow errors.",
-      "Return the complete implementation and node:test tests. Include Promise.all concurrency tests, a fetch call counter, rejection followed by successful retry, and independent IDs. Explain the race and cleanup strategy."
+      "Export the implementation with module.exports (CommonJS); do not use ESM export syntax. Return the complete implementation and node:test tests. Include Promise.all concurrency tests, a fetch call counter, rejection followed by successful retry, and independent IDs. Explain the race and cleanup strategy."
     ].join("\n")
   }),
   Object.freeze({
