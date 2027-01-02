@@ -101,6 +101,9 @@ function executeTool(name, input, workspace, executeCode) {
       throw createAgentError("Workspace execution requires an entrypoint and script or test mode.");
     }
     const entrypoint = validatePath(input.entrypoint);
+    if (input.mode === "test" && !isJavaScriptTestEntryPoint(entrypoint)) {
+      throw createAgentError("Test mode requires a recognized JavaScript test entrypoint.");
+    }
     if (!workspace.files.has(entrypoint)) {
       throw createAgentError("Workspace execution entrypoint was not found.", 404);
     }
@@ -335,6 +338,7 @@ async function runAgent({ messages, complete, requiredTools = [], workspace = nu
       if (isJavaScriptSourcePath(output.path)) codeMutationVersion += 1;
     }
     if (workspace && instruction.tool === "workspace_execute" && instruction.input.mode === "test" &&
+        isJavaScriptTestEntryPoint(instruction.input.entrypoint) &&
         output && output.exitCode === 0 && output.timedOut === false) {
       verifiedMutationVersion = codeMutationVersion;
     }
