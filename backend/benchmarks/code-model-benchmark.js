@@ -488,7 +488,7 @@ async function executeGeneratedCode(caseId, content) {
     }
 
     const statuses = [hiddenTests.status, candidateTests.status];
-    const mutationPassed = mutationTests.status === "killed";
+    const mutationPassed = ["killed", "not_applicable"].includes(mutationTests.status);
     const status = statuses.includes("unavailable") || mutationTests.status === "unavailable"
       ? "unavailable"
       : statuses.includes("timed_out") || mutationTests.status === "timed_out"
@@ -844,6 +844,12 @@ async function runBenchmark({
             name: "생성 테스트 실행",
             passed: execution.candidate_tests?.status === "passed" && execution.candidate_tests.exitCode === 0
           });
+          if (execution.mutation_tests && execution.mutation_tests.status !== "not_applicable") {
+            checks.push({
+              name: "변이 테스트로 후보 테스트 민감도 검증",
+              passed: execution.mutation_tests.status === "killed"
+            });
+          }
         }
 
         results.push({
@@ -973,6 +979,7 @@ module.exports = {
   extractResponseText,
   requestCompletion,
   executeGeneratedCode,
+  createMutationVariant,
   buildLeaderboard,
   runBenchmark
 };
