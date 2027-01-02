@@ -8,6 +8,27 @@ function successResult() {
   return { stdout: "42\\n", stderr: "", exitCode: 0, timedOut: false, durationMs: 12 };
 }
 
+function successfulTestResult() {
+  return {
+    stdout: [
+      "TAP version 13",
+      "# Subtest: adds",
+      "ok 1 - adds",
+      "1..1",
+      "# tests 1",
+      "# pass 1",
+      "# fail 0",
+      "# cancelled 0",
+      "# skipped 0",
+      "# todo 0"
+    ].join("\\n"),
+    stderr: "",
+    exitCode: 0,
+    timedOut: false,
+    durationMs: 12
+  };
+}
+
 test("runner submits bounded JavaScript to the Termux job queue", async () => {
   const queue = createJobQueue({ timeoutMs: 1000 });
   const execute = createCodeRunner({ queue });
@@ -46,16 +67,84 @@ test("runner forwards bounded workspace test payloads", async () => {
   const execute = createCodeRunner({ queue });
   const pending = execute({
     language: "javascript",
-    files: { "test/math.test.js": "console.log('ok')" },
+    files: { "test/math.test.js": "require('node:test')('adds', () => {})" },
     entrypoint: "test/math.test.js",
     mode: "test"
   });
   const job = queue.claim();
   assert.equal(job.payload.entrypoint, "test/math.test.js");
   assert.equal(job.payload.mode, "test");
-  queue.complete(job.id, job.lease, successResult());
+  queue.complete(job.id, job.lease, successfulTestResult());
   const result = await pending;
   assert.equal(result.exitCode, 0);
+});
+
+test("runner rejects an empty test file reported as a passing file wrapper", async () => {
+  const queue = createJobQueue({ timeoutMs: 1000 });
+  const execute = createCodeRunner({ queue });
+  const pending = execute({
+    language: "javascript",
+    files: { "test/noop.test.js": "console.log('no tests')" },
+    entrypoint: "test/noop.test.js",
+    mode: "test"
+  });
+  const job = queue.claim();
+  queue.complete(job.id, job.lease, {
+    stdout: [
+      "TAP version 13",
+      "# Subtest: noop.test.js",
+      "ok 1 - noop.test.js",
+      "1..1",
+      "# tests 1",
+      "# pass 1",
+      "# fail 0",
+      "# cancelled 0",
+      "# skipped 0",
+      "# todo 0"
+    ].join("\\n"),
+    stderr: "",
+    exitCode: 0,
+    timedOut: false,
+    durationMs: 12
+  });
+
+  const result = await pending;
+  assert.equal(result.exitCode, 1);
+  assert.match(result.stderr, /at least one executed test case/);
+});
+
+test("runner rejects test suites with only skipped cases", async () => {
+  const queue = createJobQueue({ timeoutMs: 1000 });
+  const execute = createCodeRunner({ queue });
+  const pending = execute({
+    language: "javascript",
+    files: { "test/skipped.test.js": "require('node:test')('skipped', { skip: true }, () => {})" },
+    entrypoint: "test/skipped.test.js",
+    mode: "test"
+  });
+  const job = queue.claim();
+  queue.complete(job.id, job.lease, {
+    stdout: [
+      "TAP version 13",
+      "# Subtest: skipped",
+      "ok 1 - skipped # SKIP",
+      "1..1",
+      "# tests 1",
+      "# pass 0",
+      "# fail 0",
+      "# cancelled 0",
+      "# skipped 1",
+      "# todo 0"
+    ].join("\\n"),
+    stderr: "",
+    exitCode: 0,
+    timedOut: false,
+    durationMs: 12
+  });
+
+  const result = await pending;
+  assert.equal(result.exitCode, 1);
+  assert.match(result.stderr, /at least one executed test case/);
 });
 
 test("runner rejects workspace path traversal", async () => {
