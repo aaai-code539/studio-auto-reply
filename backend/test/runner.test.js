@@ -21,7 +21,7 @@ function successfulTestResult() {
       "# cancelled 0",
       "# skipped 0",
       "# todo 0"
-    ].join("\\n"),
+    ].join("\n"),
     stderr: "",
     exitCode: 0,
     timedOut: false,
@@ -101,7 +101,7 @@ test("runner rejects an empty test file reported as a passing file wrapper", asy
       "# cancelled 0",
       "# skipped 0",
       "# todo 0"
-    ].join("\\n"),
+    ].join("\n"),
     stderr: "",
     exitCode: 0,
     timedOut: false,
@@ -135,7 +135,7 @@ test("runner rejects test suites with only skipped cases", async () => {
       "# cancelled 0",
       "# skipped 1",
       "# todo 0"
-    ].join("\\n"),
+    ].join("\n"),
     stderr: "",
     exitCode: 0,
     timedOut: false,
