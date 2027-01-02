@@ -83,7 +83,7 @@ function createWorkspaceBootstrap(input) {
     '  fs.writeFileSync(destination, content, { encoding: "utf8", flag: "wx" });',
     '}',
     'const entrypoint = path.resolve(root, payload.entrypoint);',
-    'const args = payload.mode === "test" ? ["--test", entrypoint] : [entrypoint];',
+    'const args = payload.mode === "test" ? ["--test", "--test-reporter=tap", entrypoint] : [entrypoint];',
     'const result = spawnSync(process.execPath, args, { cwd: root, encoding: "utf8", timeout: 6000, maxBuffer: 16000, env: { PATH: process.env.PATH, NODE_OPTIONS: "--max-old-space-size=96" } });',
     'process.stdout.write(String(result.stdout || "").slice(0, 16000));',
     'process.stderr.write(String(result.stderr || "").slice(0, 16000));',
