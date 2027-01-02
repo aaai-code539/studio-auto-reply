@@ -81,7 +81,7 @@ test("Code-X keeps groupBy and single-flight checks scoped to their own tasks", 
     "  } };",
     "}",
     "```",
-    "Tests use Promise.all and callCount to verify deduplication."
+    "Tests use node:test, Promise.all and callCount to verify deduplication."
   ].join("\n");
   const concurrencyChecks = evaluateSemanticChecks({
     id: "debug-concurrency",
@@ -117,7 +117,7 @@ test("Code-X evaluates cache invalidation races with task-specific checks and is
     "}",
     "module.exports = createInvalidatableCache;",
     "```",
-    "Tests use deferred gates and Promise.all to reproduce invalidation races.",
+    "Tests use node:test, deferred gates and Promise.all to reproduce invalidation races.",
     "A failed request is retried successfully on a later call.",
     "assert.rejects verifies errors propagate and remain retryable."
   ].join("\n");
