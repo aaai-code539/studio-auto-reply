@@ -1,0 +1,66 @@
+name: Code-X live model benchmark
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - feature/nexus99-gateway
+    paths:
+      - "backend/benchmarks/**"
+      - "backend/test/code-model-benchmark.test.js"
+      - "backend/package.json"
+      - ".github/workflows/code-model-benchmark.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: code-x-benchmark-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  benchmark:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Validate repository
+        run: |
+          npm test
+          npm run check
+
+      - name: Prepare isolated execution image
+        run: docker pull node:22-alpine
+
+      - name: Verify benchmark secret is configured
+        env:
+          OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+        run: |
+          if [ -z "$OPENROUTER_API_KEY" ]; then
+            echo "::error::Add OPENROUTER_API_KEY as a GitHub Actions repository secret before running the live benchmark."
+            exit 1
+          fi
+
+      - name: Compare coding models
+        env:
+          OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+        run: npm run benchmark:code-models
+
+      - name: Upload benchmark report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: studio-code-x-model-benchmark
+          path: backend/benchmarks/results/code-models-*.json
+          if-no-files-found: warn
+          retention-days: 14

@@ -1,0 +1,17 @@
+{
+  "name": "studio-model-gateway",
+  "version": "0.1.0",
+  "private": true,
+  "description": "STUDIO Nexus-99 and Code-X API gateway",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "start": "node src/server.js",
+    "test": "node --test",
+    "benchmark:nexus99": "node benchmarks/nexus99-run.js",
+    "benchmark:code-models": "node benchmarks/code-model-benchmark.js",
+    "check": "node --check src/server.js && node --check src/agent.js && node --check src/prompts.js && node --check src/routing.js && node --check src/providers.js && node --check benchmarks/nexus99-evaluator.js && node --check benchmarks/nexus99-run.js && node --check benchmarks/code-model-benchmark.js",
+    "prestart": "npm test && npm run check"
+  }
+}

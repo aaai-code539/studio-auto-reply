@@ -1,0 +1,36 @@
+name: Backend tests
+
+on:
+  push:
+    branches: [main, "feature/**"]
+    paths:
+      - "backend/**"
+      - "runner/**"
+      - ".github/workflows/backend-tests.yml"
+  pull_request:
+    paths:
+      - "backend/**"
+      - "runner/**"
+      - ".github/workflows/backend-tests.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm test
+      - run: node --check benchmarks/nexus99-run.js
+      - run: node --check src/server.js
+      - run: node --check ../runner/server.js
+      - run: node --check src/runner.js
+      - run: node --check src/job-queue.js
+      - run: node --check ../worker/termux-worker.js
