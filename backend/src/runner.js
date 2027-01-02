@@ -64,6 +64,33 @@ function validateExecutionResult(data) {
   };
 }
 
+function requireExecutedTestCase(result, entrypoint) {
+  if (result.exitCode !== 0 || result.timedOut) return result;
+
+  const fileName = entrypoint.slice(entrypoint.lastIndexOf("/") + 1);
+  const hasNamedTest = result.stdout.split(/\\r?\\n/).some((line) => {
+    const prefix = "# Subtest: ";
+    const normalizedLine = line.trimStart();
+    return normalizedLine.startsWith(prefix) &&
+      normalizedLine.slice(prefix.length).trim() !== fileName;
+  });
+  const passedMatch = /^# pass (\\d+)$/m.exec(result.stdout);
+  const failedMatch = /^# fail (\\d+)$/m.exec(result.stdout);
+
+  if (hasNamedTest && passedMatch && Number(passedMatch[1]) > 0 &&
+      failedMatch && Number(failedMatch[1]) === 0) {
+    return result;
+  }
+
+  return {
+    ...result,
+    exitCode: 1,
+    stderr: [result.stderr, "Test mode requires at least one executed test case."]
+      .filter(Boolean)
+      .join("\\n")
+  };
+}
+
 function createRemoteCodeRunner({ url, token, timeoutMs, fetchImpl }) {
   if (typeof url !== "string" || !url || typeof token !== "string" || !token) {
     throw new TypeError("Remote code runner requires a URL and token.");
@@ -138,7 +165,10 @@ function createRemoteCodeRunner({ url, token, timeoutMs, fetchImpl }) {
         throw createRunnerError("Remote code runner rejected the execution request.", statusCode);
       }
 
-      return validateExecutionResult(data);
+      const validated = validateExecutionResult(data);
+      return input.mode === "test"
+        ? requireExecutedTestCase(validated, input.entrypoint)
+        : validated;
     } finally {
       clearTimeout(timer);
     }
@@ -162,7 +192,10 @@ function createCodeRunner({
       throw createRunnerError("Code execution worker is not configured.", 503);
     }
     const result = await queue.submit(input);
-    return validateExecutionResult(result);
+    const validated = validateExecutionResult(result);
+    return input.mode === "test"
+      ? requireExecutedTestCase(validated, input.entrypoint)
+      : validated;
   };
 }
 
