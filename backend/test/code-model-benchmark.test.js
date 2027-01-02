@@ -9,7 +9,8 @@ const {
   extractResponseText,
   requestCompletion,
   runBenchmark,
-  executeGeneratedCode
+  executeGeneratedCode,
+  createMutationVariant
 } = require("../benchmarks/code-model-benchmark");
 const { evaluateSemanticChecks } = require("../benchmarks/nexus99-evaluator");
 
@@ -263,6 +264,30 @@ test("real Docker harness executes hidden and candidate-authored cache invalidat
     "  assert.equal(await cache.get('alpha'), 'alpha');",
     "  assert.equal(calls, 1);",
     "});",
+    "function deferred() {",
+    "  let resolve;",
+    "  let reject;",
+    "  const promise = new Promise((res, rej) => { resolve = res; reject = rej; });",
+    "  return { promise, resolve, reject };",
+    "}",
+    "test('old rejection cannot clear a newer in-flight request', async () => {",
+    "  const oldGate = deferred();",
+    "  const newGate = deferred();",
+    "  let calls = 0;",
+    "  const cache = createInvalidatableCache(async () => { calls += 1; if (calls === 1) return oldGate.promise; return newGate.promise; });",
+    "  const oldRequest = cache.get('key');",
+    "  await Promise.resolve();",
+    "  cache.invalidate('key');",
+    "  const newRequest = cache.get('key');",
+    "  await Promise.resolve();",
+    "  oldGate.reject(new Error('old request failed'));",
+    "  await assert.rejects(oldRequest, /old request failed/);",
+    "  assert.equal(cache.get('key'), newRequest);",
+    "  newGate.resolve('fresh');",
+    "  assert.equal(await newRequest, 'fresh');",
+    "  assert.equal(await cache.get('key'), 'fresh');",
+    "  assert.equal(calls, 2);",
+    "});",
     "```"
   ].join("\n");
   const result = await executeGeneratedCode("versioned-cache-invalidation", source);
@@ -270,10 +295,26 @@ test("real Docker harness executes hidden and candidate-authored cache invalidat
   assert.equal(result.exitCode, 0);
   assert.equal(result.hidden_tests.status, "passed");
   assert.equal(result.candidate_tests.status, "passed");
+  assert.equal(result.mutation_tests.status, "killed");
+  assert.equal(result.mutation_tests.mutation, "stale-in-flight-write");
   assert.match(result.stdout, /# pass 4/);
   assert.match(result.stdout, /# fail 0/);
 });
 
+test("mutation operators create regression variants for each coding task", () => {
+  const cases = [
+    { id: "group-by-stable", source: "groups.get(key).push(item);", expected: "groups.get(key).unshift(item);", name: "group-order-reversal" },
+    { id: "async-single-flight", source: "if (pending.has(id)) return pending.get(id);", expected: "if (pending.has(id)) return fetchUser(id);", name: "in-flight-deduplication-bypass" },
+    { id: "bounded-config-parser", source: "if (parsed > max) return fallback;", expected: "if (parsed >= max) return fallback;", name: "inclusive-upper-bound-regression" },
+    { id: "versioned-cache-invalidation", source: "if (pending.get(key) === request) pending.delete(key);", expected: "pending.delete(key);", name: "stale-in-flight-write" }
+  ];
+  for (const entry of cases) {
+    const mutation = createMutationVariant(entry.id, entry.source);
+    assert.equal(mutation.name, entry.name);
+    assert.equal(mutation.source, entry.expected);
+  }
+  assert.equal(createMutationVariant("group-by-stable", "return items;"), null);
+});
 test("default model candidates use currently documented free OpenRouter IDs", () => {
   assert.deepEqual(DEFAULT_MODELS, [
     "z-ai/glm-5.3:free",
