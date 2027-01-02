@@ -459,9 +459,13 @@ async function requestCompletion({
     try {
       raw = await response.text();
     } catch (cause) {
-      const error = new Error("OpenRouter response could not be read.", { cause });
-      error.statusCode = 502;
-      error.category = "provider_response_read_error";
+      const timedOut = controller.signal.aborted;
+      const error = new Error(
+        timedOut ? "OpenRouter response timed out." : "OpenRouter response could not be read.",
+        { cause }
+      );
+      error.statusCode = timedOut ? 504 : 502;
+      error.category = timedOut ? "provider_timeout" : "provider_response_read_error";
       error.retryable = true;
       throw error;
     }
