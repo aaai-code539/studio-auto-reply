@@ -628,7 +628,16 @@ async function requestCompletion({
         : "provider_http_error";
       error.retryable = RETRYABLE_HTTP_STATUSES.has(response.status);
       error.retryAfterMs = parseRetryAfterMs(response.headers?.get("retry-after"));
-      error.providerErrorCode = extractProviderErrorCode(raw);
+      const providerDetails = extractProviderErrorDetails(raw);
+      error.providerErrorCode = providerDetails.providerCode ?? providerDetails.code;
+      error.providerLimitSource = providerDetails.limitSource;
+      error.providerErrorType = providerDetails.errorType;
+      error.rateLimitHeaders = {
+        limit: response.headers?.get("x-ratelimit-limit") ?? null,
+        remaining: response.headers?.get("x-ratelimit-remaining") ?? null,
+        reset: response.headers?.get("x-ratelimit-reset") ?? null,
+        shouldRetry: response.headers?.get("x-should-retry") ?? null
+      };
       throw error;
     }
 
@@ -677,17 +686,25 @@ function parseRetryAfterMs(value, now = Date.now()) {
   return Math.min(Math.max(0, timestamp - now), MAX_RETRY_AFTER_MS);
 }
 
-function extractProviderErrorCode(raw) {
+function extractProviderErrorDetails(raw) {
   try {
     const payload = JSON.parse(raw);
-    const code = payload?.error?.code ?? payload?.error?.type;
-    if ((typeof code === "string" || typeof code === "number") && String(code).length <= 80) {
-      return code;
-    }
+    const providerError = payload?.error;
+    const metadata = providerError?.metadata;
+    const code = providerError?.code ?? null;
+    const providerCode = metadata?.provider_code ?? null;
+    const limitSource = metadata?.limit_source ?? null;
+    const errorType = metadata?.error_type ?? providerError?.type ?? null;
+    return {
+      code: (typeof code === "string" || typeof code === "number") && String(code).length <= 80 ? code : null,
+      providerCode: (typeof providerCode === "string" || typeof providerCode === "number") && String(providerCode).length <= 80 ? providerCode : null,
+      limitSource: typeof limitSource === "string" && limitSource.length <= 100 ? limitSource : null,
+      errorType: typeof errorType === "string" && errorType.length <= 100 ? errorType : null
+    };
   } catch (cause) {
     if (!(cause instanceof SyntaxError)) throw cause;
   }
-  return null;
+  return { code: null, providerCode: null, limitSource: null, errorType: null };
 }
 
 async function requestCompletionWithRetry({
@@ -881,6 +898,9 @@ async function runBenchmark({
             retryable: error.retryable === true,
             retry_after_ms: Number.isSafeInteger(error.retryAfterMs) ? error.retryAfterMs : null,
             provider_error_code: error.providerErrorCode ?? null,
+            provider_limit_source: error.providerLimitSource ?? null,
+            provider_error_type: error.providerErrorType ?? null,
+            rate_limit_headers: error.rateLimitHeaders ?? null,
             message: error.message
           }
         });
@@ -916,7 +936,10 @@ async function runBenchmark({
       rate_limited_models: rateLimitResults.map((entry) => ({
         model: entry.model, case_id: entry.case_id,
         retry_after_ms: Number.isSafeInteger(entry.error.retryAfterMs) ? entry.error.retryAfterMs : null,
-        provider_error_code: entry.error.providerErrorCode ?? null
+        provider_error_code: entry.error.providerErrorCode ?? null,
+        limit_source: entry.error.providerLimitSource ?? null,
+        error_type: entry.error.providerErrorType ?? null,
+        rate_limit_headers: entry.error.rateLimitHeaders ?? null
       })),
       skipped_models: []
     },
