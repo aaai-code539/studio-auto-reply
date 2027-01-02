@@ -524,7 +524,7 @@ test("runBenchmark retries a short HTTP 429 only after the provider Retry-After 
   assert.equal(report.rate_limited, false);
   assert.equal(report.results.length, 2);
   assert.equal(report.results[0].request_attempts, 2);
-  assert.equal(report.results[0].execution.status, "not_applicable");
+  assert.equal(report.results[0].execution, null);
   assert.equal(report.leaderboard.find((entry) => entry.model === models[0]).availability_status, "available");
   assert.equal(report.leaderboard.find((entry) => entry.model === models[1]).availability_status, "available");
 });
