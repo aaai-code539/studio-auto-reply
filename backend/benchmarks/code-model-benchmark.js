@@ -306,7 +306,7 @@ function runIsolatedNodeTest(directory, testFile) {
       "--user", "65534:65534",
       "--tmpfs", "/tmp:rw,noexec,nosuid,size=16m",
       "--mount", "type=bind,source=" + directory + ",target=/workspace,readonly",
-      "node:22-alpine", "node", "--test", "/workspace/" + testFile
+      "node:22-alpine", "node", "--test", "--test-reporter=tap", "/workspace/" + testFile
     ];
     const result = spawnSync("docker", args, {
       encoding: "utf8",
@@ -903,7 +903,7 @@ async function runBenchmark({
 
   return {
     benchmark: "STUDIO Code-X candidate screening",
-    version: 4,
+    version: 5,
     status,
     quality_target: QUALITY_TARGET,
     created_at: new Date().toISOString(),
@@ -926,7 +926,8 @@ async function runBenchmark({
     limitations: [
       "Node.js coding tasks require a CommonJS implementation and a candidate-authored node:test suite. Both the model-authored suite and independent hidden tests run in separate network-disabled Docker containers with resource limits.",
       "The Rhino ES5 task is statically screened only; it is not run because the MessengerBotR runtime and API2 event environment are not present in this CI sandbox.",
-      "Report version 4 sets score_percent to null until every case completes; partial_score_percent and coverage_percent expose incomplete evidence.",
+      "Report version 5 requires candidate-authored tests to kill a task-specific valid mutant when a mutation pattern is recognized.",
+      "Report version 5 sets score_percent to null until every case completes; partial_score_percent and coverage_percent expose incomplete evidence.",
       "Free model availability and provider limits can change. A failed request is availability data, not a zero-quality model score."
     ]
   };
