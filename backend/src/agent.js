@@ -24,12 +24,12 @@ function createAgentError(message, statusCode = 400, { recoverable = true } = {}
 }
 
 function isJavaScriptSourcePath(filePath) {
-  return /\\.(?:c|m)?(?:js|jsx)$/i.test(filePath);
+  return /\.(?:c|m)?(?:js|jsx)$/i.test(filePath);
 }
 
 function isJavaScriptTestEntryPoint(filePath) {
-  return /(?:^|\\/)[^/]+\\.(?:test|spec)\\.(?:c|m)?js$/i.test(filePath) ||
-    /(?:^|\\/)(?:test|tests|__tests__)\\/.+\\.(?:c|m)?js$/i.test(filePath);
+  return /(?:^|\/)[^/]+\.(?:test|spec)\.(?:c|m)?js$/i.test(filePath) ||
+    /(?:^|\/)(?:test|tests|__tests__)\/.+\.(?:c|m)?js$/i.test(filePath);
 }
 
 function hasExactKeys(value, expectedKeys) {
