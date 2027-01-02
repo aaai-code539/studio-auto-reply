@@ -47,7 +47,8 @@ const CASES = Object.freeze([
       "Implement groupByStable(items, keySelector) and provide complete node:test tests.",
       "Requirements: return a Map keyed by String(keySelector(item)); preserve first-seen key order and item order; safely handle '__proto__', 'constructor', and other prototype-like keys; never mutate items; reject non-array items and non-function keySelector with TypeError.",
       "Export the function with module.exports. Tests must cover empty input, duplicate keys, prototype-like keys, object-key stringification, stable ordering, and invalid arguments.",
-      "Return complete implementation and tests in separate JavaScript code fences. Explain why the chosen data structure is safe."
+      "Return exactly two JavaScript code fences and no other code fences. Fence 1 must contain the complete CommonJS implementation exported through module.exports. Fence 2 must contain a complete runnable node:test suite using require('node:test'), require('node:assert/strict'), and require('./implementation.js'). Do not use ESM imports or external packages. Explain your design outside the code fences.",
+      "Explain why Map safely handles prototype-like keys outside the code fences."
     ].join("\n")
   }),
   Object.freeze({
@@ -58,7 +59,9 @@ const CASES = Object.freeze([
       "const cache = new Map();",
       "async function getUser(id) { if (cache.has(id)) return cache.get(id); const value = await fetchUser(id); cache.set(id, value); return value; }",
       "Implement createUserCache(fetchUser) returning an object with getUser(id). Concurrent calls for the same id must share exactly one in-flight fetch. Successful values are cached. Rejected fetches must not poison the cache and must be retryable. Different IDs may fetch concurrently. Do not swallow errors.",
-      "Export the implementation with module.exports (CommonJS); do not use ESM export syntax. Return the complete implementation and node:test tests. Include Promise.all concurrency tests, a fetch call counter, rejection followed by successful retry, and independent IDs. Explain the race and cleanup strategy."
+      "Export the implementation with module.exports (CommonJS); do not use ESM export syntax.",
+      "Include Promise.all concurrency tests, a fetch call counter, rejection followed by successful retry, and independent IDs. Explain the race and cleanup strategy outside the code fences.",
+      "Return exactly two JavaScript code fences and no other code fences. Fence 1 must contain the complete CommonJS implementation exported through module.exports. Fence 2 must contain a complete runnable node:test suite using require('node:test'), require('node:assert/strict'), and require('./implementation.js'). Do not use ESM imports or external packages. Explain your design outside the code fences."
     ].join("\n")
   }),
   Object.freeze({
@@ -70,7 +73,7 @@ const CASES = Object.freeze([
       "Concurrent get calls for one key must share one fetch. Successful current requests may populate the cache.",
       "If invalidate(key) runs while a fetch is pending, that old request may still resolve to its original caller, but it must never repopulate the cache or clear a newer in-flight request.",
       "Rejected requests must propagate their errors and remain retryable. Different keys must proceed independently.",
-      "Return complete implementation and node:test tests in separate JavaScript code fences.",
+      "Return exactly two JavaScript code fences and no other code fences. Fence 1 must contain the complete CommonJS implementation exported through module.exports. Fence 2 must contain a complete runnable node:test suite using require('node:test'), require('node:assert/strict'), and require('./implementation.js'). Do not use ESM imports or external packages. Explain your design outside the code fences.",
       "Tests must reproduce invalidation during an in-flight request, a newer request starting before the old one settles, and an old rejection racing with a newer request. Explain the root cause and why identity checks prevent stale writes."
     ].join("\n")
   }),
@@ -87,7 +90,8 @@ const CASES = Object.freeze([
       "fallback, min, and max must be safe integers, min <= fallback <= max, and min <= max; invalid configuration arguments must throw TypeError or RangeError consistently.",
       "Return fallback when raw is invalid or outside [min, max]. Return the parsed integer otherwise.",
       "Do not use parseInt without a complete lexical check. Do not coerce arbitrary objects. Export the function with module.exports.",
-      "Return implementation and node:test tests in separate JavaScript code fences. Cover empty strings, whitespace, 0, leading zeros, 0x10, +3, -1, 1.5, 1e2, unsafe integers, boundaries, fallback, and invalid configuration arguments."
+      "Return exactly two JavaScript code fences and no other code fences. Fence 1 must contain the complete CommonJS implementation exported through module.exports. Fence 2 must contain a complete runnable node:test suite using require('node:test'), require('node:assert/strict'), and require('./implementation.js'). Do not use ESM imports or external packages. Explain your design outside the code fences.",
+      "Cover empty strings, whitespace, 0, leading zeros, 0x10, +3, -1, 1.5, 1e2, unsafe integers, boundaries, fallback, and invalid configuration arguments."
     ].join("\n")
   }),
   Object.freeze({
@@ -289,34 +293,9 @@ const INVALIDATION_RACE_HIDDEN_TEST = [
   '});'
 ].join("\n");
 
-async function executeGeneratedCode(caseId, content) {
-  const blocks = extractCodeBlocks(content);
-  if (!blocks.length || !blocks[0].trim()) {
-    return { status: "invalid_output", exitCode: null, stdout: "", stderr: "No JavaScript implementation code fence found." };
-  }
-
-  const hiddenTest = caseId === "group-by-stable"
-    ? GROUP_BY_HIDDEN_TEST
-    : caseId === "async-single-flight"
-      ? SINGLE_FLIGHT_HIDDEN_TEST
-      : caseId === "bounded-config-parser"
-        ? BOUNDED_CONFIG_HIDDEN_TEST
-        : caseId === "versioned-cache-invalidation"
-          ? INVALIDATION_RACE_HIDDEN_TEST
-          : null;
-  if (!hiddenTest) {
-    return { status: "not_applicable", exitCode: null, stdout: "", stderr: "" };
-  }
-
-  const directory = await fs.mkdtemp(path.join(os.tmpdir(), "studio-code-model-"));
+function runIsolatedNodeTest(directory, testFile) {
   const containerName = "studio-code-benchmark-" + randomUUID();
   try {
-    await Promise.all([
-      fs.writeFile(path.join(directory, "implementation.js"), blocks[0], { mode: 0o644 }),
-      fs.writeFile(path.join(directory, "benchmark.test.js"), hiddenTest, { mode: 0o644 })
-    ]);
-    await fs.chmod(directory, 0o755);
-
     const args = [
       "run", "--rm", "--pull=never", "--name", containerName,
       "--network", "none",
@@ -327,7 +306,7 @@ async function executeGeneratedCode(caseId, content) {
       "--user", "65534:65534",
       "--tmpfs", "/tmp:rw,noexec,nosuid,size=16m",
       "--mount", "type=bind,source=" + directory + ",target=/workspace,readonly",
-      "node:22-alpine", "node", "--test", "/workspace/benchmark.test.js"
+      "node:22-alpine", "node", "--test", "/workspace/" + testFile
     ];
     const result = spawnSync("docker", args, {
       encoding: "utf8",
@@ -338,7 +317,11 @@ async function executeGeneratedCode(caseId, content) {
 
     if (result.error) {
       if (result.error.code === "ETIMEDOUT") {
-        spawnSync("docker", ["kill", containerName], { encoding: "utf8", timeout: 5000, windowsHide: true });
+        spawnSync("docker", ["kill", containerName], {
+          encoding: "utf8",
+          timeout: 5000,
+          windowsHide: true
+        });
         return {
           status: "timed_out",
           exitCode: null,
@@ -354,13 +337,11 @@ async function executeGeneratedCode(caseId, content) {
       };
     }
 
-    const stdout = String(result.stdout || "").slice(0, 16000);
-    const stderr = String(result.stderr || "").slice(0, 16000);
     return {
       status: result.status === 0 ? "passed" : "failed",
       exitCode: Number.isInteger(result.status) ? result.status : 1,
-      stdout,
-      stderr
+      stdout: String(result.stdout || "").slice(0, 16000),
+      stderr: String(result.stderr || "").slice(0, 16000)
     };
   } finally {
     spawnSync("docker", ["rm", "--force", containerName], {
@@ -368,6 +349,87 @@ async function executeGeneratedCode(caseId, content) {
       timeout: 5000,
       windowsHide: true
     });
+  }
+}
+
+async function executeGeneratedCode(caseId, content) {
+  const blocks = extractCodeBlocks(content);
+  if (!blocks.length || !blocks[0].trim()) {
+    return {
+      status: "invalid_output",
+      exitCode: null,
+      stdout: "",
+      stderr: "No JavaScript implementation code fence found.",
+      hidden_tests: null,
+      candidate_tests: { status: "missing", exitCode: null, stdout: "", stderr: "Implementation block missing." }
+    };
+  }
+
+  const hiddenTest = caseId === "group-by-stable"
+    ? GROUP_BY_HIDDEN_TEST
+    : caseId === "async-single-flight"
+      ? SINGLE_FLIGHT_HIDDEN_TEST
+      : caseId === "bounded-config-parser"
+        ? BOUNDED_CONFIG_HIDDEN_TEST
+        : caseId === "versioned-cache-invalidation"
+          ? INVALIDATION_RACE_HIDDEN_TEST
+          : null;
+  if (!hiddenTest) {
+    return {
+      status: "not_applicable",
+      exitCode: null,
+      stdout: "",
+      stderr: "",
+      hidden_tests: null,
+      candidate_tests: null
+    };
+  }
+
+  const directory = await fs.mkdtemp(path.join(os.tmpdir(), "studio-code-model-"));
+  try {
+    await Promise.all([
+      fs.writeFile(path.join(directory, "implementation.js"), blocks[0], { mode: 0o644 }),
+      fs.writeFile(path.join(directory, "benchmark.test.js"), hiddenTest, { mode: 0o644 })
+    ]);
+    await fs.chmod(directory, 0o755);
+
+    const hiddenTests = runIsolatedNodeTest(directory, "benchmark.test.js");
+    let candidateTests;
+    if (blocks.length !== 2 || !blocks[1].trim()) {
+      candidateTests = {
+        status: blocks.length < 2 ? "missing" : "invalid_output",
+        exitCode: null,
+        stdout: "",
+        stderr: "Expected exactly two JavaScript code fences: implementation and candidate-authored tests."
+      };
+    } else {
+      await fs.writeFile(path.join(directory, "candidate.test.js"), blocks[1], { mode: 0o644 });
+      candidateTests = runIsolatedNodeTest(directory, "candidate.test.js");
+    }
+
+    const statuses = [hiddenTests.status, candidateTests.status];
+    const status = statuses.includes("unavailable")
+      ? "unavailable"
+      : statuses.includes("timed_out")
+        ? "timed_out"
+        : statuses.every((value) => value === "passed")
+          ? "passed"
+          : "failed";
+    const exitCode = status === "passed" ? 0
+      : status === "unavailable" || status === "timed_out" ? null
+      : 1;
+
+    return {
+      status,
+      exitCode,
+      stdout: ["=== Hidden tests ===", hiddenTests.stdout, "=== Candidate tests ===", candidateTests.stdout]
+        .join("\\n").slice(0, 32000),
+      stderr: ["=== Hidden tests ===", hiddenTests.stderr, "=== Candidate tests ===", candidateTests.stderr]
+        .join("\\n").slice(0, 32000),
+      hidden_tests: hiddenTests,
+      candidate_tests: candidateTests
+    };
+  } finally {
     await fs.rm(directory, { recursive: true, force: true });
   }
 }
@@ -593,13 +655,18 @@ function buildLeaderboard(models, results, caseCount = 0) {
       attempted_cases: modelResults.length, skipped_cases: Math.max(0, caseCount - modelResults.length),
       completed_cases: successful.length, failed_cases: failedQualityCases,
       passed_checks: passedChecks, total_checks: totalChecks,
-      score_percent: totalChecks === 0 ? null : Math.round((passedChecks / totalChecks) * 1000) / 10
+      score_percent: successful.length === caseCount && modelResults.length === caseCount && totalChecks > 0
+        ? Math.round((passedChecks / totalChecks) * 1000) / 10
+        : null,
+      partial_score_percent: totalChecks === 0 ? null : Math.round((passedChecks / totalChecks) * 1000) / 10,
+      coverage_percent: caseCount === 0 ? 0 : Math.round((successful.length / caseCount) * 1000) / 10
     };
   }).sort((left, right) => {
     if (left.score_percent === null && right.score_percent !== null) return 1;
     if (right.score_percent === null && left.score_percent !== null) return -1;
     if (left.score_percent !== right.score_percent) return (right.score_percent || 0) - (left.score_percent || 0);
-    if (left.completed_cases !== right.completed_cases) return right.completed_cases - left.completed_cases;
+    if (left.coverage_percent !== right.coverage_percent) return right.coverage_percent - left.coverage_percent;
+    if (left.partial_score_percent !== right.partial_score_percent) return (right.partial_score_percent || 0) - (left.partial_score_percent || 0);
     return left.model.localeCompare(right.model);
   });
 }
@@ -683,7 +750,11 @@ async function runBenchmark({
           }
           checks.push({
             name: "격리 환경 독립 실행 테스트",
-            passed: execution.status === "passed" && execution.exitCode === 0
+            passed: execution.hidden_tests?.status === "passed" && execution.hidden_tests.exitCode === 0
+          });
+          checks.push({
+            name: "생성 테스트 실행",
+            passed: execution.candidate_tests?.status === "passed" && execution.candidate_tests.exitCode === 0
           });
         }
 
@@ -738,7 +809,7 @@ async function runBenchmark({
 
   return {
     benchmark: "STUDIO Code-X candidate screening",
-    version: 3,
+    version: 4,
     status,
     quality_target: QUALITY_TARGET,
     created_at: new Date().toISOString(),
@@ -759,8 +830,9 @@ async function runBenchmark({
     leaderboard: buildLeaderboard(models, results, cases.length),
     results,
     limitations: [
-      "The three Node.js coding tasks are checked against independent hidden node:test cases inside a network-disabled Docker container with resource limits.",
+      "Node.js coding tasks require a CommonJS implementation and a candidate-authored node:test suite. Both the model-authored suite and independent hidden tests run in separate network-disabled Docker containers with resource limits.",
       "The Rhino ES5 task is statically screened only; it is not run because the MessengerBotR runtime and API2 event environment are not present in this CI sandbox.",
+      "Report version 4 sets score_percent to null until every case completes; partial_score_percent and coverage_percent expose incomplete evidence.",
       "Free model availability and provider limits can change. A failed request is availability data, not a zero-quality model score."
     ]
   };

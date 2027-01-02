@@ -142,7 +142,11 @@ test("Code-X evaluates cache invalidation races with task-specific checks and is
       executions += 1;
       assert.equal(caseId, "versioned-cache-invalidation");
       assert.equal(source, answer);
-      return { status: "passed", exitCode: 0, stdout: "4 tests passed", stderr: "" };
+      return {
+          status: "passed", exitCode: 0, stdout: "4 tests passed", stderr: "",
+          hidden_tests: { status: "passed", exitCode: 0 },
+          candidate_tests: { status: "passed", exitCode: 0 }
+        };
     },
     fetchImpl: async () => new Response(JSON.stringify({
       choices: [{ message: { content: answer }, finish_reason: "stop" }]
@@ -150,7 +154,8 @@ test("Code-X evaluates cache invalidation races with task-specific checks and is
   });
   assert.equal(executions, 1);
   assert.equal(report.results[0].execution.status, "passed");
-  assert.equal(report.results[0].checks.at(-1).name, "격리 환경 독립 실행 테스트");
+  assert.equal(report.results[0].checks.at(-2).name, "격리 환경 독립 실행 테스트");
+  assert.equal(report.results[0].checks.at(-1).name, "생성 테스트 실행");
 });
 
 test("bounded-config-parser is executed in the isolated test runner", async () => {
@@ -187,7 +192,11 @@ test("bounded-config-parser is executed in the isolated test runner", async () =
       calls += 1;
       assert.equal(caseId, "bounded-config-parser");
       assert.equal(content, answer);
-      return { status: "passed", exitCode: 0, stdout: "2 tests passed", stderr: "" };
+      return {
+          status: "passed", exitCode: 0, stdout: "2 tests passed", stderr: "",
+          hidden_tests: { status: "passed", exitCode: 0 },
+          candidate_tests: { status: "passed", exitCode: 0 }
+        };
     },
     fetchImpl: async () => new Response(JSON.stringify({
       choices: [{ message: { content: answer }, finish_reason: "stop" }]
@@ -195,10 +204,11 @@ test("bounded-config-parser is executed in the isolated test runner", async () =
   });
   assert.equal(calls, 1);
   assert.equal(report.results[0].execution.status, "passed");
-  assert.equal(report.results[0].checks.at(-1).name, "격리 환경 독립 실행 테스트");
+  assert.equal(report.results[0].checks.at(-2).name, "격리 환경 독립 실행 테스트");
+  assert.equal(report.results[0].checks.at(-1).name, "생성 테스트 실행");
 });
 
-test("real Docker harness executes cache invalidation hidden tests", async (t) => {
+test("real Docker harness executes hidden and candidate-authored cache invalidation tests", async (t) => {
   const { spawnSync } = require("node:child_process");
   const probe = spawnSync("docker", ["version"], {
     encoding: "utf8",
@@ -241,12 +251,25 @@ test("real Docker harness executes cache invalidation hidden tests", async (t) =
     "  };",
     "}",
     "module.exports = createInvalidatableCache;",
+    "```",
+    "```js",
+    "const test = require('node:test');",
+    "const assert = require('node:assert/strict');",
+    "const createInvalidatableCache = require('./implementation.js');",
+    "test('returns and caches a resolved value', async () => {",
+    "  let calls = 0;",
+    "  const cache = createInvalidatableCache(async (key) => { calls += 1; return key; });",
+    "  assert.equal(await cache.get('alpha'), 'alpha');",
+    "  assert.equal(await cache.get('alpha'), 'alpha');",
+    "  assert.equal(calls, 1);",
+    "});",
     "```"
   ].join("\n");
-
   const result = await executeGeneratedCode("versioned-cache-invalidation", source);
   assert.equal(result.status, "passed", result.stderr || result.stdout);
   assert.equal(result.exitCode, 0);
+  assert.equal(result.hidden_tests.status, "passed");
+  assert.equal(result.candidate_tests.status, "passed");
   assert.match(result.stdout, /# pass 4/);
   assert.match(result.stdout, /# fail 0/);
 });
@@ -415,7 +438,11 @@ test("runBenchmark scores each candidate with the same cases", async () => {
     cases: [caseDefinition],
     apiKey: "test-secret",
     intervalMs: 0,
-    executeGeneratedCodeImpl: async () => ({ status: "passed", exitCode: 0, stdout: "4 tests passed", stderr: "" }),
+    executeGeneratedCodeImpl: async () => ({
+      status: "passed", exitCode: 0, stdout: "4 tests passed", stderr: "",
+      hidden_tests: { status: "passed", exitCode: 0 },
+      candidate_tests: { status: "passed", exitCode: 0 }
+    }),
     fetchImpl: async (_url, options) => {
       calls += 1;
       assert.equal(JSON.parse(options.body).messages[0].content, caseDefinition.prompt);
@@ -430,10 +457,51 @@ test("runBenchmark scores each candidate with the same cases", async () => {
   assert.equal(report.results.length, 2);
   assert.equal(report.leaderboard[0].score_percent, 100);
   assert.equal(report.leaderboard[0].attempted_cases, 1);
-  assert.equal(report.version, 3);
+  assert.equal(report.version, 4);
   assert.equal(report.quality_target.status, "aspirational_benchmark_target");
   assert.equal(report.results[0].execution.status, "passed");
-  assert.equal(report.results[0].checks.at(-1).name, "격리 환경 독립 실행 테스트");
+  assert.equal(report.results[0].checks.at(-2).name, "격리 환경 독립 실행 테스트");
+  assert.equal(report.results[0].checks.at(-1).name, "생성 테스트 실행");
+});
+
+test("partial candidate runs expose coverage but never claim a full score", async () => {
+  const models = ["candidate/partial:free", "candidate/lower-coverage:free"];
+  const cases = [
+    { id: "case-one", evaluatorId: "unknown", checks: [["answer", /answer/]], prompt: "one" },
+    { id: "case-two", evaluatorId: "unknown", checks: [["answer", /answer/]], prompt: "two" },
+    { id: "case-three", evaluatorId: "unknown", checks: [["answer", /answer/]], prompt: "three" }
+  ];
+  const report = await runBenchmark({
+    models,
+    cases,
+    apiKey: "test-secret",
+    intervalMs: 0,
+    maxAttempts: 1,
+    wait: async () => {},
+    executeGeneratedCodeImpl: async () => ({
+      status: "passed", exitCode: 0, stdout: "", stderr: ""
+    }),
+    fetchImpl: async (_url, options) => {
+      const body = JSON.parse(options.body);
+      const prompt = body.messages[0].content;
+      const shouldFail = body.model === models[0]
+        ? prompt === "three"
+        : prompt !== "one";
+      if (shouldFail) return new Response("provider unavailable", { status: 503 });
+      return new Response(JSON.stringify({
+        choices: [{ message: { content: "answer", role: "assistant" }, finish_reason: "stop" }]
+      }), { status: 200 });
+    }
+  });
+
+  const partial = report.leaderboard.find((entry) => entry.model === models[0]);
+  const lowerCoverage = report.leaderboard.find((entry) => entry.model === models[1]);
+  assert.equal(partial.score_percent, null);
+  assert.equal(partial.partial_score_percent, 100);
+  assert.equal(partial.coverage_percent, 66.7);
+  assert.equal(lowerCoverage.score_percent, null);
+  assert.equal(lowerCoverage.partial_score_percent, 100);
+  assert.equal(lowerCoverage.coverage_percent, 33.3);
 });
 
 test("runBenchmark retries transient provider failures with a bounded backoff", async () => {
@@ -568,7 +636,7 @@ test("runBenchmark retries a short HTTP 429 only after the provider Retry-After 
 
   assert.deepEqual(calls, [models[0], models[0], models[1]]);
   assert.deepEqual(waits, [2000]);
-  assert.equal(report.version, 3);
+  assert.equal(report.version, 4);
   assert.equal(report.status, "completed");
   assert.equal(report.rate_limited, false);
   assert.equal(report.results.length, 2);
