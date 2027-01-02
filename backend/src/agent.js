@@ -1,4 +1,4 @@
-const MAX_AGENT_STEPS = 8;
+const MAX_AGENT_STEPS = 12;
 const MAX_TOOL_INPUT_CHARS = 8000;
 const { executeWorkspaceTool, serializeWorkspace, validatePath } = require("./workspace");
 
@@ -8,8 +8,8 @@ const TOOL_GUIDE = [
   'For a final answer use exactly {"final":"your user-facing answer"}.',
   'To use a tool, use exactly {"tool":"calculator","input":{"operation":"add|subtract|multiply|divide","a":number,"b":number}}, {"tool":"code_analysis","input":{"code":"source code"}}, {"tool":"workspace_list","input":{}}, {"tool":"workspace_read","input":{"path":"relative/path"}}, or {"tool":"workspace_write","input":{"path":"relative/path","content":"complete file content"}}, or {"tool":"code_execute","input":{"language":"javascript","code":"console.log(42)"}}, or {"tool":"workspace_execute","input":{"entrypoint":"test/index.test.js","mode":"test"}}.',
   "Do not output HTML, SVG, XML, webpages, or internal reasoning unless the user explicitly requests that format.",
-  "For coding tasks with a workspace, inspect workspace_list first and read the relevant implementation, configuration, and existing tests before editing.",
-  "After workspace_write, run the closest relevant existing test entrypoint with workspace_execute in test mode when one is available. Inspect exitCode, timedOut, stdout, and stderr; correct failures and rerun within the step budget.",
+  "For coding tasks with a workspace, call workspace_list before read/write/execute. Read an existing file with workspace_read before overwriting it; the server enforces this order.",
+  "After changing JavaScript files, run a relevant existing JavaScript test entrypoint with workspace_execute mode=test. A final answer is rejected until tests pass after the latest code edit. Inspect exitCode, timedOut, stdout, and stderr; fix failures and rerun.",
   "Never claim tests passed unless a test execution returned exitCode 0 and timedOut false. If no test entrypoint or execution runner is available, state that verification was not performed.",
   "Before finalizing, review changed files for compatibility, boundaries, concurrency, security, error handling, and regressions.",
   "Use tools only when they materially help. Claim code was executed only after code_execute or workspace_execute returns a result.",
@@ -21,6 +21,15 @@ function createAgentError(message, statusCode = 400, { recoverable = true } = {}
   error.statusCode = statusCode;
   error.recoverable = recoverable;
   return error;
+}
+
+function isJavaScriptSourcePath(filePath) {
+  return /\\.(?:c|m)?(?:js|jsx)$/i.test(filePath);
+}
+
+function isJavaScriptTestEntryPoint(filePath) {
+  return /(?:^|\\/)[^/]+\\.(?:test|spec)\\.(?:c|m)?js$/i.test(filePath) ||
+    /(?:^|\\/)(?:test|tests|__tests__)\\/.+\\.(?:c|m)?js$/i.test(filePath);
 }
 
 function hasExactKeys(value, expectedKeys) {
@@ -158,7 +167,7 @@ async function runAgent({ messages, complete, requiredTools = [], workspace = nu
     throw new TypeError("runAgent requires messages and a complete function.");
   }
   if (!Number.isInteger(maxSteps) || maxSteps < 1 || maxSteps > MAX_AGENT_STEPS) {
-    throw new RangeError("maxSteps must be between 1 and 8.");
+    throw new RangeError("maxSteps must be between 1 and 12.");
   }
   const allowedTools = new Set(["calculator", "code_analysis", "workspace_list", "workspace_read", "workspace_write", "code_execute", "workspace_execute"]);
   if (!Array.isArray(requiredTools) || requiredTools.length > allowedTools.size ||
@@ -175,6 +184,10 @@ async function runAgent({ messages, complete, requiredTools = [], workspace = nu
   const toolTrace = [];
   const usageTotals = { prompt_tokens: 0, completion_tokens: 0, total_tokens: 0 };
   let allUsageReported = true;
+  let workspaceListed = false;
+  const readWorkspacePaths = new Set();
+  let codeMutationVersion = 0;
+  let verifiedMutationVersion = 0;
 
   for (let step = 0; step < maxSteps; step += 1) {
     let result;
@@ -234,11 +247,42 @@ async function runAgent({ messages, complete, requiredTools = [], workspace = nu
         );
         continue;
       }
+      const testEntrypoints = workspace
+        ? [...workspace.files.keys()].filter(isJavaScriptTestEntryPoint).sort()
+        : [];
+      if (codeMutationVersion > 0 && testEntrypoints.length > 0 &&
+          verifiedMutationVersion !== codeMutationVersion) {
+        conversation.push(
+          { role: "assistant", content: result.content },
+          {
+            role: "user",
+            content: "JavaScript workspace changes have not passed tests after the latest edit. Run one relevant entrypoint with workspace_execute using mode=test. Available test entrypoints: " +
+              JSON.stringify(testEntrypoints) +
+              ". Fix any failure and rerun. Do not finalize before a successful test run."
+          }
+        );
+        continue;
+      }
+      const verificationStatus = codeMutationVersion === 0
+        ? "not_required"
+        : testEntrypoints.length === 0
+          ? "not_available"
+          : "passed";
       return {
         ...result,
         usage: allUsageReported ? usageTotals : null,
         content: instruction.final.trim(),
-        agent: { steps: step + 1, toolCalls: toolTrace, workspace: serializeWorkspace(workspace) }
+        agent: {
+          steps: step + 1,
+          toolCalls: toolTrace,
+          workspace: serializeWorkspace(workspace),
+          verification: {
+            status: verificationStatus,
+            testEntrypoints,
+            codeMutationVersion,
+            verifiedMutationVersion
+          }
+        }
       };
     }
 
@@ -251,9 +295,19 @@ async function runAgent({ messages, complete, requiredTools = [], workspace = nu
 
     let output;
     try {
+      if (workspace && ["workspace_read", "workspace_write", "workspace_execute"].includes(instruction.tool) && !workspaceListed) {
+        throw createAgentError("Call workspace_list before using workspace tools.", 409);
+      }
+      if (workspace && instruction.tool === "workspace_write") {
+        const targetPath = instruction.input.path;
+        if (typeof targetPath === "string" && workspace.files.has(targetPath) &&
+            !readWorkspacePaths.has(targetPath)) {
+          throw createAgentError("Read the existing workspace file with workspace_read before overwriting it.", 409);
+        }
+      }
       output = await executeTool(instruction.tool, instruction.input, workspace, executeCode);
     } catch (error) {
-      if (error.recoverable === false || ![400, 404, 413, 422, 429, 502, 503, 504].includes(error.statusCode)) {
+      if (error.recoverable === false || ![400, 404, 409, 413, 422, 429, 502, 503, 504].includes(error.statusCode)) {
         throw error;
       }
       const toolError = serializeToolError(error);
@@ -269,6 +323,20 @@ async function runAgent({ messages, complete, requiredTools = [], workspace = nu
         }
       );
       continue;
+    }
+    if (workspace && instruction.tool === "workspace_list") {
+      workspaceListed = true;
+    }
+    if (workspace && instruction.tool === "workspace_read") {
+      readWorkspacePaths.add(output.path);
+    }
+    if (workspace && instruction.tool === "workspace_write") {
+      readWorkspacePaths.delete(output.path);
+      if (isJavaScriptSourcePath(output.path)) codeMutationVersion += 1;
+    }
+    if (workspace && instruction.tool === "workspace_execute" && instruction.input.mode === "test" &&
+        output && output.exitCode === 0 && output.timedOut === false) {
+      verifiedMutationVersion = codeMutationVersion;
     }
     toolTrace.push({ tool: instruction.tool, result: output });
     conversation.push(
