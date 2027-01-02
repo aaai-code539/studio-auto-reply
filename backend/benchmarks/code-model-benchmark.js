@@ -544,7 +544,8 @@ async function requestCompletionWithRetry({
   timeoutMs,
   wait,
   maxAttempts = MAX_TRANSIENT_ATTEMPTS,
-  retryDelayMs = DEFAULT_RETRY_DELAY_MS
+  retryDelayMs = DEFAULT_RETRY_DELAY_MS,
+  maxRateLimitRetryMs = 10000
 }) {
   for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
     try {
@@ -557,11 +558,15 @@ async function requestCompletionWithRetry({
       });
       return { completion, attempts: attempt };
     } catch (error) {
-      if (attempt >= maxAttempts || error.retryable !== true) {
+      const isShortRateLimit = error.category === "provider_rate_limited" &&
+        Number.isSafeInteger(error.retryAfterMs) &&
+        error.retryAfterMs <= maxRateLimitRetryMs;
+      if (attempt >= maxAttempts || (error.retryable !== true && !isShortRateLimit)) {
         error.attempts = attempt;
         throw error;
       }
-      await wait(retryDelayMs * attempt);
+      const providerDelay = isShortRateLimit ? error.retryAfterMs : 0;
+      await wait(Math.max(retryDelayMs * attempt, providerDelay));
     }
   }
   throw new Error("Provider retry loop ended unexpectedly.");
@@ -713,8 +718,6 @@ async function runBenchmark({
         if (error.statusCode === 429 || error.category === "provider_rate_limited") {
           rateLimitResults.push({ model, case_id: testCase.id, error });
           modelUnavailable = true;
-          const cooldownMs = Number.isSafeInteger(error.retryAfterMs) ? Math.min(error.retryAfterMs, 30000) : 0;
-          if (cooldownMs > 0 && models.indexOf(model) < models.length - 1) await wait(cooldownMs);
         } else {
           modelUnavailable = true;
         }
