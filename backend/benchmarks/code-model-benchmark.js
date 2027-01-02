@@ -371,8 +371,8 @@ function createMutationVariant(caseId, implementation) {
     },
     "versioned-cache-invalidation": {
       name: "stale-in-flight-write",
-      pattern: /if\s*\(\s*(?:pending|inFlight)\.get\(\s*key\s*\)\s*===\s*request\s*\)\s*values\.set\(\s*key\s*,\s*value\s*\)\s*;/,
-      replacement: "values.set(key, value);"
+      pattern: /if\s*\(\s*(?:pending|inFlight)\.get\(\s*key\s*\)\s*===\s*request\s*\)\s*pending\.delete\(\s*key\s*\)\s*;/,
+      replacement: "pending.delete(key);"
     }
   };
   const mutation = mutations[caseId];
