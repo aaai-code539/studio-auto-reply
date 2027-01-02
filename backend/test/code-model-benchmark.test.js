@@ -810,6 +810,24 @@ test("Spartan scoring does not punish provider or test-infrastructure outages", 
   });
 });
 
+test("Spartan scoring does not penalize mutation-test infrastructure outages", () => {
+  const unavailable = assessSpartanCase([
+    { name: "semantic", passed: true },
+    { name: "격리 환경 독립 실행 테스트", passed: true },
+    { name: "생성 테스트 실행", passed: true },
+    { name: "변이 테스트로 후보 테스트 민감도 검증", passed: false }
+  ], {
+    status: "unavailable",
+    hidden_tests: { status: "passed", exitCode: 0 },
+    candidate_tests: { status: "passed", exitCode: 0 },
+    mutation_tests: { status: "unavailable", exitCode: null }
+  });
+  assert.equal(unavailable.status, "unscored");
+  assert.equal(unavailable.score, null);
+  assert.equal(unavailable.grade, "UNRANKED");
+  assert.equal(unavailable.reason, "test_infrastructure_unavailable");
+});
+
 test("Spartan aggregate score stays unranked until every expected case is scored", () => {
   const one = assessSpartanCase([{ name: "semantic", passed: true }]);
   const two = assessSpartanCase([{ name: "semantic", passed: false }]);
