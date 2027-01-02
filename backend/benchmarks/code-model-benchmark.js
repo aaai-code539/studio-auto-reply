@@ -370,9 +370,9 @@ function createMutationVariant(caseId, implementation) {
       replacement: "parsed >= max"
     },
     "versioned-cache-invalidation": {
-      name: "stale-in-flight-write",
-      pattern: /if\s*\(\s*(?:pending|inFlight)\.get\(\s*key\s*\)\s*===\s*request\s*\)\s*pending\.delete\(\s*key\s*\)\s*;/,
-      replacement: "pending.delete(key);"
+      name: "stale-rejection-clears-newer-request",
+      pattern: /if\s*\(\s*(pending|inFlight)\.get\(\s*key\s*\)\s*===\s*request\s*\)\s*pending\.delete\(\s*key\s*\)\s*;/,
+      replacement: "$1.delete(key);"
     }
   };
   const mutation = mutations[caseId];
