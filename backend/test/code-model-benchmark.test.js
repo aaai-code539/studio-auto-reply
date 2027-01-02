@@ -296,7 +296,7 @@ test("real Docker harness executes hidden and candidate-authored cache invalidat
   assert.equal(result.hidden_tests.status, "passed");
   assert.equal(result.candidate_tests.status, "passed");
   assert.equal(result.mutation_tests.status, "killed");
-  assert.equal(result.mutation_tests.mutation, "stale-in-flight-write");
+  assert.equal(result.mutation_tests.mutation, "stale-rejection-clears-newer-request");
   assert.match(result.stdout, /# pass 4/);
   assert.match(result.stdout, /# fail 0/);
 });
@@ -306,7 +306,7 @@ test("mutation operators create regression variants for each coding task", () =>
     { id: "group-by-stable", source: "groups.get(key).push(item);", expected: "groups.get(key).unshift(item);", name: "group-order-reversal" },
     { id: "async-single-flight", source: "if (pending.has(id)) return pending.get(id);", expected: "if (pending.has(id)) return fetchUser(id);", name: "in-flight-deduplication-bypass" },
     { id: "bounded-config-parser", source: "if (parsed > max) return fallback;", expected: "if (parsed >= max) return fallback;", name: "inclusive-upper-bound-regression" },
-    { id: "versioned-cache-invalidation", source: "if (pending.get(key) === request) pending.delete(key);", expected: "pending.delete(key);", name: "stale-in-flight-write" }
+    { id: "versioned-cache-invalidation", source: "if (pending.get(key) === request) pending.delete(key);", expected: "pending.delete(key);", name: "stale-rejection-clears-newer-request" }
   ];
   for (const entry of cases) {
     const mutation = createMutationVariant(entry.id, entry.source);
