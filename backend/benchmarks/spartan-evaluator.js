@@ -19,7 +19,12 @@ function assessSpartanCase(checks, execution = null) {
     return { status: "unscored", score: null, grade: "UNRANKED", reason: "missing_checks", rewards: [], penalties: [] };
   }
 
-  const executionStatuses = [execution?.hidden_tests?.status, execution?.candidate_tests?.status];
+  const executionStatuses = [
+    execution?.status,
+    execution?.hidden_tests?.status,
+    execution?.candidate_tests?.status,
+    execution?.mutation_tests?.status
+  ];
   if (executionStatuses.some((status) => status === "unavailable" || status === "timed_out")) {
     return { status: "unscored", score: null, grade: "UNRANKED", reason: "test_infrastructure_unavailable", rewards: [], penalties: [] };
   }
