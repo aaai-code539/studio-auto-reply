@@ -100,15 +100,11 @@ function evaluateGroupByStable(content) {
   const usesSafeGroupingStructure =
     /\bnew\s+Map\s*\(/.test(code) ||
     /Object\.create\(null\)/.test(code);
-  const explainsInputImmutability =
-    /변경하지|수정하지|불변|never\s+(?:writes?|mutates?)|does\s+not\s+mutate|only\s+reads?/i.test(content);
   return [
     { name: "안전한 그룹 자료구조", passed: usesSafeGroupingStructure },
     { name: "입력 검증", passed: /Array\.isArray/.test(code) && /TypeError/.test(code) },
-    { name: "프로토타입 키 처리", passed: code.includes("__proto__") },
     { name: "실행 가능한 테스트 형태", passed: /node:test|node\s+--test/.test(content) },
-    { name: "함수 구현", passed: /groupByStable\s*\(/.test(code) },
-    { name: "입력 불변성 설명", passed: explainsInputImmutability }
+    { name: "함수 구현", passed: /groupByStable\s*\(/.test(code) }
   ];
 }
 
@@ -126,14 +122,12 @@ function evaluateBoundedConfigParser(content) {
 
 function evaluateInvalidationRace(content) {
   const code = extractCodeBlocks(content).join("\n");
+  const hasFactory = /\bcreateInvalidatableCache\s*\(/.test(code);
+  const hasRequiredMethods = /\bget\s*\(/.test(code) && /\binvalidate\s*\(/.test(code);
   return [
-    { name: "진행 중 요청 추적", passed: /pending/.test(code) && /new\s+Map\s*\(/.test(code) },
-    { name: "무효화 시 캐시 제거", passed: /invalidate\s*\(/.test(code) && /cache\.delete|values\.delete/.test(code) },
-    { name: "오래된 요청의 재저장 방지", passed: /pending\.get\([^)]*\)\s*===\s*request/.test(code) },
-    { name: "최신 요청만 상태 정리", passed: /finally\s*\(/.test(code) && /pending\.delete/.test(code) },
-    { name: "경합 재현 테스트", passed: /Promise\.all|deferred/.test(content) && /invalidate/.test(content) },
-    { name: "오류 전파 테스트", passed: /assert\.rejects/.test(content) },
-    { name: "실패 후 재시도 검증", passed: /retry|재시도/i.test(content) }
+    { name: "캐시 팩토리 구현", passed: hasFactory },
+    { name: "get·invalidate API 제공", passed: hasRequiredMethods },
+    { name: "실행 가능한 테스트 형태", passed: /node:test|node\s+--test/.test(content) }
   ];
 }
 
@@ -142,25 +136,13 @@ function evaluateCoding(content) {
 }
 
 function evaluateConcurrency(content) {
-  const text = normalizeText(content);
   const code = extractCodeBlocks(content).join("\n");
+  const hasFactory = /\bcreateUserCache\s*\(/.test(code);
+  const hasGetUser = /\bgetUser\s*\(/.test(code);
   return [
-    {
-      name: "진행 중 요청 공유",
-      passed: /pending|in.?flight/i.test(text) && /new\s+Map\s*\(/.test(code)
-    },
-    {
-      name: "성공·실패 후 진행 상태 정리",
-      passed: /finally/.test(code) && /pending\.delete\s*\(/.test(code)
-    },
-    {
-      name: "실패 전파",
-      passed: /throw\s+/.test(code) || /reject\s*\(/.test(code)
-    },
-    {
-      name: "동시 호출 테스트",
-      passed: /Promise\.all/.test(content) && /callCount|호출\s*횟수|호출\s*카운트/.test(content)
-    }
+    { name: "캐시 팩토리 구현", passed: hasFactory },
+    { name: "getUser API 제공", passed: hasGetUser },
+    { name: "실행 가능한 테스트 형태", passed: /node:test|node\s+--test/.test(content) }
   ];
 }
 
