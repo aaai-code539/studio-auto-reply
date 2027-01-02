@@ -77,24 +77,26 @@ test("probability evaluator normalizes LaTeX fractions", () => {
   assert.equal(allPass(evaluateSemanticChecks({ id: "quantitative-probability" }, answer)), true);
 });
 
-test("coding evaluator accepts null-prototype objects and explicit read-only explanation", () => {
+test("coding evaluator does not require literal prototype keys or immutability prose", () => {
   const fence = String.fromCharCode(96, 96, 96);
   const answer = [
-    "The algorithm only reads from items; it never writes to it.",
     fence + "js",
     "function groupByStable(items, keySelector) {",
     "  if (!Array.isArray(items) || typeof keySelector !== 'function') throw new TypeError('invalid');",
-    "  const result = Object.create(null);",
-    "  const key = String(keySelector(items[0]));",
-    "  if (!Object.prototype.hasOwnProperty.call(result, key)) result[key] = [];",
-    "  result[key].push(items[0]);",
-    "  return result;",
+    "  const groups = new Map();",
+    "  for (const item of items) {",
+    "    const key = String(keySelector(item));",
+    "    if (!groups.has(key)) groups.set(key, []);",
+    "    groups.get(key).push(item);",
+    "  }",
+    "  return groups;",
     "}",
-    "const key = '__proto__';",
     fence,
-    "node --test groupByStable.test.js"
+    "Tests use node:test."
   ].join("\n");
-  assert.equal(allPass(evaluateSemanticChecks({ id: "coding-implementation" }, answer)), true);
+  const checks = evaluateSemanticChecks({ id: "coding-implementation", caseId: "group-by-stable" }, answer);
+  assert.equal(checks.length, 4);
+  assert.equal(allPass(checks), true, JSON.stringify(checks));
 });
 
 test("MessengerBot evaluator distinguishes ES5 from forbidden syntax and requires API caveat", () => {
