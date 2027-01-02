@@ -306,7 +306,7 @@ function runIsolatedNodeTest(directory, testFile) {
       "--user", "65534:65534",
       "--tmpfs", "/tmp:rw,noexec,nosuid,size=16m",
       "--mount", "type=bind,source=" + directory + ",target=/workspace,readonly",
-      "node:22-alpine", "node", "--test", "/workspace/" + testFile
+      "node:22-alpine", "node", "--test", "--test-reporter=tap", "/workspace/" + testFile
     ];
     const result = spawnSync("docker", args, {
       encoding: "utf8",
@@ -352,6 +352,43 @@ function runIsolatedNodeTest(directory, testFile) {
   }
 }
 
+function createMutationVariant(caseId, implementation) {
+  const mutations = {
+    "group-by-stable": {
+      name: "group-order-reversal",
+      pattern: /(\.get\(\s*key\s*\))\.push\(/,
+      replacement: "$1.unshift("
+    },
+    "async-single-flight": {
+      name: "in-flight-deduplication-bypass",
+      pattern: /return\s+(?:pending|inFlight)\.get\(\s*id\s*\)\s*;/,
+      replacement: "return fetchUser(id);"
+    },
+    "bounded-config-parser": {
+      name: "inclusive-upper-bound-regression",
+      pattern: /parsed\s*>\s*max/,
+      replacement: "parsed >= max"
+    },
+    "versioned-cache-invalidation": {
+      name: "stale-rejection-clears-newer-request",
+      pattern: /if\s*\(\s*(pending|inFlight)\.get\(\s*key\s*\)\s*===\s*request\s*\)\s*pending\.delete\(\s*key\s*\)\s*;/,
+      replacement: "$1.delete(key);"
+    }
+  };
+  const mutation = mutations[caseId];
+  if (!mutation || !mutation.pattern.test(implementation)) return null;
+  return {
+    name: mutation.name,
+    source: implementation.replace(mutation.pattern, mutation.replacement)
+  };
+}
+
+function isBehavioralTestFailure(result) {
+  return result.status === "failed" && result.exitCode !== 0 &&
+    /^# tests [1-9]\d*$/m.test(result.stdout) &&
+    /^# fail [1-9]\d*$/m.test(result.stdout);
+}
+
 async function executeGeneratedCode(caseId, content) {
   const blocks = extractCodeBlocks(content);
   if (!blocks.length || !blocks[0].trim()) {
@@ -361,7 +398,8 @@ async function executeGeneratedCode(caseId, content) {
       stdout: "",
       stderr: "No JavaScript implementation code fence found.",
       hidden_tests: null,
-      candidate_tests: { status: "missing", exitCode: null, stdout: "", stderr: "Implementation block missing." }
+      candidate_tests: { status: "missing", exitCode: null, stdout: "", stderr: "Implementation block missing." },
+      mutation_tests: { status: "not_run", mutation: null, hidden_tests: null, candidate_tests: null }
     };
   }
 
@@ -381,7 +419,8 @@ async function executeGeneratedCode(caseId, content) {
       stdout: "",
       stderr: "",
       hidden_tests: null,
-      candidate_tests: null
+      candidate_tests: null,
+      mutation_tests: { status: "not_applicable", mutation: null, hidden_tests: null, candidate_tests: null }
     };
   }
 
@@ -407,12 +446,54 @@ async function executeGeneratedCode(caseId, content) {
       candidateTests = runIsolatedNodeTest(directory, "candidate.test.js");
     }
 
+    let mutationTests = {
+      status: "not_run",
+      mutation: null,
+      hidden_tests: null,
+      candidate_tests: null
+    };
+    const mutation = createMutationVariant(caseId, blocks[0]);
+    if (mutation && hiddenTests.status === "passed" && candidateTests.status === "passed") {
+      await fs.writeFile(path.join(directory, "implementation.js"), mutation.source, { mode: 0o644 });
+      const mutantHiddenTests = runIsolatedNodeTest(directory, "benchmark.test.js");
+      if (isBehavioralTestFailure(mutantHiddenTests)) {
+        const mutantCandidateTests = runIsolatedNodeTest(directory, "candidate.test.js");
+        mutationTests = {
+          status: mutantCandidateTests.status === "failed" && mutantCandidateTests.exitCode !== 0
+            ? "killed"
+            : mutantCandidateTests.status === "passed"
+              ? "survived"
+              : mutantCandidateTests.status,
+          mutation: mutation.name,
+          hidden_tests: mutantHiddenTests,
+          candidate_tests: mutantCandidateTests
+        };
+      } else {
+        mutationTests = {
+          status: mutantHiddenTests.status === "unavailable" || mutantHiddenTests.status === "timed_out"
+            ? mutantHiddenTests.status
+            : "invalid_mutant",
+          mutation: mutation.name,
+          hidden_tests: mutantHiddenTests,
+          candidate_tests: null
+        };
+      }
+    } else if (!mutation) {
+      mutationTests = {
+        status: "not_applicable",
+        mutation: null,
+        hidden_tests: null,
+        candidate_tests: null
+      };
+    }
+
     const statuses = [hiddenTests.status, candidateTests.status];
-    const status = statuses.includes("unavailable")
+    const mutationPassed = ["killed", "not_applicable", "invalid_mutant"].includes(mutationTests.status);
+    const status = statuses.includes("unavailable") || mutationTests.status === "unavailable"
       ? "unavailable"
-      : statuses.includes("timed_out")
+      : statuses.includes("timed_out") || mutationTests.status === "timed_out"
         ? "timed_out"
-        : statuses.every((value) => value === "passed")
+        : statuses.every((value) => value === "passed") && mutationPassed
           ? "passed"
           : "failed";
     const exitCode = status === "passed" ? 0
@@ -422,12 +503,19 @@ async function executeGeneratedCode(caseId, content) {
     return {
       status,
       exitCode,
-      stdout: ["=== Hidden tests ===", hiddenTests.stdout, "=== Candidate tests ===", candidateTests.stdout]
-        .join("\\n").slice(0, 32000),
-      stderr: ["=== Hidden tests ===", hiddenTests.stderr, "=== Candidate tests ===", candidateTests.stderr]
-        .join("\\n").slice(0, 32000),
+      stdout: [
+        "=== Hidden tests ===", hiddenTests.stdout,
+        "=== Candidate tests ===", candidateTests.stdout,
+        "=== Mutation test ===", mutationTests.status
+      ].join("\n").slice(0, 32000),
+      stderr: [
+        "=== Hidden tests ===", hiddenTests.stderr,
+        "=== Candidate tests ===", candidateTests.stderr,
+        "=== Mutation test ===", mutationTests.candidate_tests?.stderr || ""
+      ].join("\n").slice(0, 32000),
       hidden_tests: hiddenTests,
-      candidate_tests: candidateTests
+      candidate_tests: candidateTests,
+      mutation_tests: mutationTests
     };
   } finally {
     await fs.rm(directory, { recursive: true, force: true });
@@ -756,6 +844,12 @@ async function runBenchmark({
             name: "생성 테스트 실행",
             passed: execution.candidate_tests?.status === "passed" && execution.candidate_tests.exitCode === 0
           });
+          if (execution.mutation_tests && !["not_applicable", "invalid_mutant"].includes(execution.mutation_tests.status)) {
+            checks.push({
+              name: "변이 테스트로 후보 테스트 민감도 검증",
+              passed: execution.mutation_tests.status === "killed"
+            });
+          }
         }
 
         results.push({
@@ -809,7 +903,7 @@ async function runBenchmark({
 
   return {
     benchmark: "STUDIO Code-X candidate screening",
-    version: 4,
+    version: 5,
     status,
     quality_target: QUALITY_TARGET,
     created_at: new Date().toISOString(),
@@ -832,7 +926,8 @@ async function runBenchmark({
     limitations: [
       "Node.js coding tasks require a CommonJS implementation and a candidate-authored node:test suite. Both the model-authored suite and independent hidden tests run in separate network-disabled Docker containers with resource limits.",
       "The Rhino ES5 task is statically screened only; it is not run because the MessengerBotR runtime and API2 event environment are not present in this CI sandbox.",
-      "Report version 4 sets score_percent to null until every case completes; partial_score_percent and coverage_percent expose incomplete evidence.",
+      "Report version 5 requires candidate-authored tests to kill a task-specific valid mutant when a mutation pattern is recognized.",
+      "Report version 5 sets score_percent to null until every case completes; partial_score_percent and coverage_percent expose incomplete evidence.",
       "Free model availability and provider limits can change. A failed request is availability data, not a zero-quality model score."
     ]
   };
@@ -885,6 +980,7 @@ module.exports = {
   extractResponseText,
   requestCompletion,
   executeGeneratedCode,
+  createMutationVariant,
   buildLeaderboard,
   runBenchmark
 };
