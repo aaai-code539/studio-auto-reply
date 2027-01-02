@@ -431,15 +431,37 @@ test("requestCompletion reports HTTP failures without exposing provider response
       apiKey: "test-secret",
       timeoutMs: 1000,
       fetchImpl: async () => new Response(JSON.stringify({
-        error: { code: "rate_limit_exceeded", message: "private provider diagnostic" }
-      }), { status: 429, headers: { "retry-after": "2" } })
+        error: {
+          code: 429,
+          message: "private provider diagnostic",
+          metadata: {
+            provider_code: "upstream_capacity",
+            limit_source: "provider",
+            error_type: "rate_limit_exceeded"
+          }
+        }
+      }), { status: 429, headers: {
+        "retry-after": "2",
+        "x-ratelimit-limit": "20",
+        "x-ratelimit-remaining": "0",
+        "x-ratelimit-reset": "1800000000000",
+        "x-should-retry": "true"
+      } })
     }),
     (error) => {
       assert.equal(error.statusCode, 429);
       assert.equal(error.category, "provider_rate_limited");
       assert.equal(error.retryable, false);
       assert.equal(error.retryAfterMs, 2000);
-      assert.equal(error.providerErrorCode, "rate_limit_exceeded");
+      assert.equal(error.providerErrorCode, "upstream_capacity");
+      assert.equal(error.providerLimitSource, "provider");
+      assert.equal(error.providerErrorType, "rate_limit_exceeded");
+      assert.deepEqual(error.rateLimitHeaders, {
+        limit: "20",
+        remaining: "0",
+        reset: "1800000000000",
+        shouldRetry: "true"
+      });
       assert.doesNotMatch(error.message, /private provider diagnostic/);
       return true;
     }
