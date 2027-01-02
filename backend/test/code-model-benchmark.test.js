@@ -482,7 +482,7 @@ test("runBenchmark skips an unavailable model and continues with the next candid
   assert.equal(fallback.score_percent, 100);
 });
 
-test("runBenchmark isolates HTTP 429 per model and continues with the next candidate", async () => {
+test("runBenchmark retries a short HTTP 429 only after the provider Retry-After window", async () => {
   const calls = [];
   const waits = [];
   const models = ["candidate/one:free", "candidate/two:free"];
@@ -503,13 +503,59 @@ test("runBenchmark isolates HTTP 429 per model and continues with the next candi
     cases: [{ id: "case-one", evaluatorId: "coding-implementation", prompt: "one" }],
     apiKey: "test-secret",
     intervalMs: 0,
+    retryDelayMs: 100,
+    wait: async (milliseconds) => waits.push(milliseconds),
+    fetchImpl: async (_url, options) => {
+      const model = JSON.parse(options.body).model;
+      calls.push(model);
+      if (model === models[0] && calls.filter((value) => value === models[0]).length === 1) {
+        return new Response(JSON.stringify({ error: { code: "rate_limit_exceeded", message: "private provider diagnostic" } }), {
+          status: 429, headers: { "retry-after": "2" }
+        });
+      }
+      return new Response(JSON.stringify({ choices: [{ message: { content: answer }, finish_reason: "stop" }] }), { status: 200 });
+    }
+  });
+
+  assert.deepEqual(calls, [models[0], models[0], models[1]]);
+  assert.deepEqual(waits, [2000]);
+  assert.equal(report.version, 3);
+  assert.equal(report.status, "completed");
+  assert.equal(report.rate_limited, false);
+  assert.equal(report.results.length, 2);
+  assert.equal(report.results[0].request_attempts, 2);
+  assert.equal(report.results[0].execution, null);
+  assert.equal(report.leaderboard.find((entry) => entry.model === models[0]).availability_status, "available");
+  assert.equal(report.leaderboard.find((entry) => entry.model === models[1]).availability_status, "available");
+});
+
+test("runBenchmark does not retry HTTP 429 when Retry-After exceeds the bounded window", async () => {
+  const calls = [];
+  const waits = [];
+  const models = ["candidate/limited:free", "candidate/fallback:free"];
+  const answer = [
+    "The implementation never mutates the input array.",
+    "```js",
+    "function groupByStable(items, keySelector) {",
+    "  if (!Array.isArray(items) || typeof keySelector !== 'function') throw new TypeError('invalid');",
+    "  const groups = new Map();",
+    "  return groups;",
+    "}",
+    "```",
+    "Tests use node:test."
+  ].join("\n");
+  const report = await runBenchmark({
+    models,
+    cases: [{ id: "case-one", evaluatorId: "coding-implementation", prompt: "one" }],
+    apiKey: "test-secret",
+    intervalMs: 0,
     wait: async (milliseconds) => waits.push(milliseconds),
     fetchImpl: async (_url, options) => {
       const model = JSON.parse(options.body).model;
       calls.push(model);
       if (model === models[0]) {
-        return new Response(JSON.stringify({ error: { code: "rate_limit_exceeded", message: "private provider diagnostic" } }), {
-          status: 429, headers: { "retry-after": "7" }
+        return new Response(JSON.stringify({ error: { code: "rate_limit_exceeded" } }), {
+          status: 429, headers: { "retry-after": "120" }
         });
       }
       return new Response(JSON.stringify({ choices: [{ message: { content: answer }, finish_reason: "stop" }] }), { status: 200 });
@@ -517,18 +563,11 @@ test("runBenchmark isolates HTTP 429 per model and continues with the next candi
   });
 
   assert.deepEqual(calls, models);
-  assert.deepEqual(waits, [7000]);
-  assert.equal(report.version, 3);
+  assert.deepEqual(waits, []);
   assert.equal(report.status, "partial_provider_rate_limited");
-  assert.equal(report.rate_limited, true);
-  assert.equal(report.results.length, 2);
+  assert.equal(report.results[0].request_attempts, 1);
   assert.equal(report.results[0].error.category, "provider_rate_limited");
-  assert.equal(report.results[0].error.retry_after_ms, 7000);
-  assert.equal(report.results[0].error.provider_error_code, "rate_limit_exceeded");
-  assert.doesNotMatch(report.results[0].error.message, /private provider diagnostic/);
-  assert.equal(report.availability.status, "degraded");
-  assert.equal(report.availability.circuit_breaker, "per_model_rate_limit");
-  assert.deepEqual(report.availability.skipped_models, []);
+  assert.equal(report.results[0].error.retry_after_ms, 120000);
   assert.equal(report.leaderboard.find((entry) => entry.model === models[0]).score_percent, null);
-  assert.equal(report.leaderboard.find((entry) => entry.model === models[1]).availability_status, "available");
+  assert.equal(report.leaderboard.find((entry) => entry.model === models[1]).score_percent, 100);
 });
