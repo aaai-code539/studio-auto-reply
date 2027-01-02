@@ -78,26 +78,23 @@ test("agent feeds recoverable tool failures back and requires a successful call"
   });
   const result = await runAgent({
     workspace,
-    requiredTools: ["workspace_read"],
+    requiredTools: ["workspace_list", "workspace_read"],
     messages: [{ role: "user", content: "Read src/index.js." }],
     complete: async (messages) => {
       calls += 1;
       if (calls === 1) {
+        return { content: JSON.stringify({ tool: "workspace_list", input: {} }), usage: null };
+      }
+      if (calls === 2) {
         return {
-          content: JSON.stringify({
-            tool: "workspace_read",
-            input: { path: "src/missing.js" }
-          }),
+          content: JSON.stringify({ tool: "workspace_read", input: { path: "src/missing.js" } }),
           usage: null
         };
       }
-      if (calls === 2) {
+      if (calls === 3) {
         assert.match(messages.at(-1).content, /Workspace file not found/);
         return {
-          content: JSON.stringify({
-            tool: "workspace_read",
-            input: { path: "src/index.js" }
-          }),
+          content: JSON.stringify({ tool: "workspace_read", input: { path: "src/index.js" } }),
           usage: null
         };
       }
@@ -106,12 +103,12 @@ test("agent feeds recoverable tool failures back and requires a successful call"
   });
 
   assert.equal(result.content, "Read successfully.");
-  assert.equal(result.agent.toolCalls.length, 2);
-  assert.deepEqual(result.agent.toolCalls[0].error, {
+  assert.equal(result.agent.toolCalls.length, 3);
+  assert.deepEqual(result.agent.toolCalls[1].error, {
     statusCode: 404,
     message: "Workspace file not found."
   });
-  assert.equal(result.agent.toolCalls[1].result.content, "module.exports = 42;");
+  assert.equal(result.agent.toolCalls[2].result.content, "module.exports = 42;");
 });
 
 test("agent does not swallow unexpected tool implementation errors", async () => {
@@ -211,17 +208,20 @@ test("agent reads and writes supplied workspace files", async () => {
   });
   const result = await runAgent({
     workspace,
-    requiredTools: ["workspace_read", "workspace_write"],
+    requiredTools: ["workspace_list", "workspace_read", "workspace_write"],
     messages: [{ role: "user", content: "Change subtraction to addition." }],
     complete: async () => {
       calls += 1;
       if (calls === 1) {
+        return { content: JSON.stringify({ tool: "workspace_list", input: {} }), usage: null };
+      }
+      if (calls === 2) {
         return {
           content: JSON.stringify({ tool: "workspace_read", input: { path: "src/math.js" } }),
           usage: null
         };
       }
-      if (calls === 2) {
+      if (calls === 3) {
         return {
           content: JSON.stringify({
             tool: "workspace_write",
@@ -237,9 +237,11 @@ test("agent reads and writes supplied workspace files", async () => {
   assert.equal(result.content, "File updated.");
   assert.deepEqual(result.agent.workspace.changed, ["src/math.js"]);
   assert.equal(result.agent.workspace.files["src/math.js"], "module.exports = (a, b) => a + b;");
-  assert.deepEqual(result.agent.toolCalls.map((call) => call.tool), ["workspace_read", "workspace_write"]);
+  assert.deepEqual(result.agent.toolCalls.map((call) => call.tool), [
+    "workspace_list", "workspace_read", "workspace_write"
+  ]);
+  assert.equal(result.agent.verification.status, "not_available");
 });
-
 
 test("agent executes JavaScript through the injected isolated runner", async () => {
   let calls = 0;
@@ -306,6 +308,9 @@ test("agent executes workspace tests using the complete virtual file set", async
     complete: async () => {
       calls += 1;
       if (calls === 1) {
+        return { content: JSON.stringify({ tool: "workspace_list", input: {} }), usage: null };
+      }
+      if (calls === 2) {
         return {
           content: JSON.stringify({
             tool: "workspace_execute",
@@ -318,8 +323,9 @@ test("agent executes workspace tests using the complete virtual file set", async
     }
   });
   assert.equal(result.content, "Tests passed.");
-  assert.equal(result.agent.toolCalls[0].tool, "workspace_execute");
-  assert.equal(result.agent.toolCalls[0].result.exitCode, 0);
+  assert.equal(result.agent.toolCalls[0].tool, "workspace_list");
+  assert.equal(result.agent.toolCalls[1].tool, "workspace_execute");
+  assert.equal(result.agent.toolCalls[1].result.exitCode, 0);
 });
 
 test("agent corrects a missing workspace execution entrypoint", async () => {
@@ -337,6 +343,9 @@ test("agent corrects a missing workspace execution entrypoint", async () => {
     complete: async (messages) => {
       calls += 1;
       if (calls === 1) {
+        return { content: JSON.stringify({ tool: "workspace_list", input: {} }), usage: null };
+      }
+      if (calls === 2) {
         return {
           content: JSON.stringify({
             tool: "workspace_execute",
@@ -345,7 +354,7 @@ test("agent corrects a missing workspace execution entrypoint", async () => {
           usage: null
         };
       }
-      if (calls === 2) {
+      if (calls === 3) {
         assert.match(messages.at(-1).content, /entrypoint was not found/);
         return {
           content: JSON.stringify({
@@ -360,12 +369,158 @@ test("agent corrects a missing workspace execution entrypoint", async () => {
   });
 
   assert.equal(result.content, "Workspace ran.");
-  assert.equal(result.agent.toolCalls.length, 2);
-  assert.deepEqual(result.agent.toolCalls[0].error, {
+  assert.equal(result.agent.toolCalls.length, 3);
+  assert.deepEqual(result.agent.toolCalls[1].error, {
     statusCode: 404,
     message: "Workspace execution entrypoint was not found."
   });
-  assert.equal(result.agent.toolCalls[1].result.exitCode, 0);
+  assert.equal(result.agent.toolCalls[2].result.exitCode, 0);
+});
+
+test("workspace writes require inventory and reading an existing file", async () => {
+  let calls = 0;
+  const workspace = require("../src/workspace").createWorkspace({
+    "src/value.js": "module.exports = 1;"
+  });
+  const result = await runAgent({
+    workspace,
+    requiredTools: ["workspace_list", "workspace_read", "workspace_write"],
+    messages: [{ role: "user", content: "Update src/value.js." }],
+    complete: async (messages) => {
+      calls += 1;
+      if (calls === 1) {
+        return {
+          content: JSON.stringify({
+            tool: "workspace_write",
+            input: { path: "src/value.js", content: "module.exports = 2;" }
+          }),
+          usage: null
+        };
+      }
+      if (calls === 2) {
+        assert.match(messages.at(-1).content, /workspace_list/);
+        return { content: JSON.stringify({ tool: "workspace_list", input: {} }), usage: null };
+      }
+      if (calls === 3) {
+        return {
+          content: JSON.stringify({
+            tool: "workspace_write",
+            input: { path: "src/value.js", content: "module.exports = 2;" }
+          }),
+          usage: null
+        };
+      }
+      if (calls === 4) {
+        assert.match(messages.at(-1).content, /workspace_read/);
+        return {
+          content: JSON.stringify({ tool: "workspace_read", input: { path: "src/value.js" } }),
+          usage: null
+        };
+      }
+      if (calls === 5) {
+        return {
+          content: JSON.stringify({
+            tool: "workspace_write",
+            input: { path: "src/value.js", content: "module.exports = 2;" }
+          }),
+          usage: null
+        };
+      }
+      return { content: JSON.stringify({ final: "Updated." }), usage: null };
+    }
+  });
+
+  assert.equal(result.content, "Updated.");
+  assert.deepEqual(result.agent.toolCalls.map((call) => call.tool), [
+    "workspace_write", "workspace_list", "workspace_write", "workspace_read", "workspace_write"
+  ]);
+  assert.deepEqual(result.agent.toolCalls[0].error, {
+    statusCode: 409,
+    message: "Call workspace_list before using workspace tools."
+  });
+  assert.deepEqual(result.agent.toolCalls[2].error, {
+    statusCode: 409,
+    message: "Read the existing workspace file with workspace_read before overwriting it."
+  });
+  assert.equal(result.agent.workspace.files["src/value.js"], "module.exports = 2;");
+});
+
+test("JavaScript edits cannot be finalized until a post-edit test run succeeds", async () => {
+  let completionCalls = 0;
+  let executionCalls = 0;
+  const workspace = require("../src/workspace").createWorkspace({
+    "src/math.js": "module.exports = (a, b) => a - b;",
+    "test/math.test.js": "const test = require('node:test');"
+  });
+  const result = await runAgent({
+    workspace,
+    requiredTools: ["workspace_list", "workspace_read", "workspace_write"],
+    executeCode: async (input) => {
+      assert.equal(input.entrypoint, "test/math.test.js");
+      assert.equal(input.mode, "test");
+      assert.equal(input.files["src/math.js"], "module.exports = (a, b) => a + b;");
+      executionCalls += 1;
+      if (executionCalls === 1) {
+        return { stdout: "1 failing test", stderr: "", exitCode: 1, timedOut: false, durationMs: 8 };
+      }
+      return { stdout: "1 passing test", stderr: "", exitCode: 0, timedOut: false, durationMs: 8 };
+    },
+    messages: [{ role: "user", content: "Fix math.js and verify it." }],
+    complete: async (messages) => {
+      completionCalls += 1;
+      if (completionCalls === 1) {
+        return { content: JSON.stringify({ tool: "workspace_list", input: {} }), usage: null };
+      }
+      if (completionCalls === 2) {
+        return {
+          content: JSON.stringify({ tool: "workspace_read", input: { path: "src/math.js" } }),
+          usage: null
+        };
+      }
+      if (completionCalls === 3) {
+        return {
+          content: JSON.stringify({
+            tool: "workspace_write",
+            input: { path: "src/math.js", content: "module.exports = (a, b) => a + b;" }
+          }),
+          usage: null
+        };
+      }
+      if (completionCalls === 5 || completionCalls === 7) {
+        assert.match(messages.at(-1).content, /Available test entrypoints/);
+        return {
+          content: JSON.stringify({
+            tool: "workspace_execute",
+            input: { entrypoint: "test/math.test.js", mode: "test" }
+          }),
+          usage: null
+        };
+      }
+      return { content: JSON.stringify({ final: "The change is complete." }), usage: null };
+    }
+  });
+
+  assert.equal(result.content, "The change is complete.");
+  assert.equal(result.agent.steps, 8);
+  assert.equal(result.agent.verification.status, "passed");
+  assert.deepEqual(result.agent.verification.testEntrypoints, ["test/math.test.js"]);
+  assert.equal(result.agent.verification.codeMutationVersion, 1);
+  assert.equal(result.agent.verification.verifiedMutationVersion, 1);
+  assert.deepEqual(result.agent.toolCalls.map((call) => call.tool), [
+    "workspace_list", "workspace_read", "workspace_write", "workspace_execute", "workspace_execute"
+  ]);
+  assert.equal(executionCalls, 2);
+});
+
+test("agent rejects maxSteps above the configured safe limit", async () => {
+  await assert.rejects(
+    runAgent({
+      messages: [{ role: "user", content: "Answer." }],
+      maxSteps: 13,
+      complete: async () => ({ content: JSON.stringify({ final: "done" }), usage: null })
+    }),
+    /between 1 and 12/
+  );
 });
 
 
